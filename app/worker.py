@@ -17,6 +17,7 @@ from app.core.db import Database
 from app.core.logging import configure_logging
 from app.core.mail import SmtpMailer
 from app.core.outbox import OutboxDeps, relay_outbox
+from app.modules.visitors import emails  # noqa: F401  # registers the visitor email handlers
 
 QUEUE_NAME = "chautari"
 

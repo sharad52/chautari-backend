@@ -27,6 +27,7 @@ from app.core.middleware import RequestContextMiddleware
 from app.core.outbox import close_queue
 from app.core.redis import create_redis
 from app.core.services import Services, build_services
+from app.modules.visitors.router import router as visitors_router
 from app.worker import QUEUE_NAME
 
 API_PREFIX = "/api/v1"
@@ -36,7 +37,9 @@ logger = structlog.get_logger(__name__)
 
 def build_api_router() -> APIRouter:
     """The versioned API. Module routers (auth, admin, public, ...) are added here."""
-    return APIRouter(prefix=API_PREFIX)
+    api = APIRouter(prefix=API_PREFIX)
+    api.include_router(visitors_router)
+    return api
 
 
 def create_app(settings: Settings | None = None, *, services: Services | None = None) -> FastAPI:

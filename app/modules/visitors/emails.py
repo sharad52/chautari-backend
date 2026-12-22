@@ -1,0 +1,94 @@
+"""Visitor emails, sent by the outbox relay after the request has committed.
+
+Tokens are made here, in the worker, so a raw token exists only in the email.
+Each handler re-reads the visitor and sends nothing if the email no longer
+applies (verified already, disabled, deleted).
+"""
+
+from datetime import timedelta
+from uuid import UUID
+
+from app.core.mail import EmailMessage
+from app.core.outbox import OutboxContext, register_handler
+from app.core.security import TokenPrefix, hash_token, new_token
+from app.modules.visitors.models import Visitor
+from app.modules.visitors.repository import VisitorRepository
+
+VERIFY_EMAIL = "visitor.verify_email"
+ACCOUNT_EXISTS = "visitor.account_exists"
+RESEND_VERIFICATION = "visitor.resend_verification"
+
+VERIFY_LIFETIME = timedelta(hours=24)
+
+
+def _active(visitor: Visitor | None) -> bool:
+    return visitor is not None and visitor.status == "active" and visitor.deleted_at is None
+
+
+async def _send_verification(ctx: OutboxContext, repo: VisitorRepository, visitor: Visitor) -> None:
+    if not _active(visitor) or visitor.email_verified_at is not None:
+        return
+    now = ctx.clock.now()
+    token = new_token(TokenPrefix.VERIFY_EMAIL)
+    await repo.supersede_action_tokens(visitor.id, "verify_email", now)
+    await repo.add_action_token(
+        visitor_id=visitor.id,
+        purpose="verify_email",
+        token_hash=hash_token(token),
+        expires_at=now + VERIFY_LIFETIME,
+        now=now,
+    )
+    link = f"{ctx.settings.frontend_url}/verify-email#token={token}"
+    await ctx.mailer.send(
+        EmailMessage(
+            to=visitor.email,
+            subject="Confirm your email address",
+            text=(
+                f"Namaste {visitor.full_name},\n\n"
+                "Confirm your email address to finish creating your Chautari account:\n\n"
+                f"{link}\n\n"
+                "The link works once and expires in 24 hours. "
+                "If you did not sign up, ignore this email.\n"
+            ),
+        )
+    )
+
+
+async def verify_email(ctx: OutboxContext, payload: dict[str, str]) -> None:
+    repo = VisitorRepository(ctx.session)
+    visitor = await repo.by_id(UUID(payload["visitor_id"]))
+    if visitor is not None:
+        await _send_verification(ctx, repo, visitor)
+
+
+async def resend_verification(ctx: OutboxContext, payload: dict[str, str]) -> None:
+    repo = VisitorRepository(ctx.session)
+    visitor = await repo.by_email(payload["email"])
+    if visitor is not None:
+        await _send_verification(ctx, repo, visitor)
+
+
+async def account_exists(ctx: OutboxContext, payload: dict[str, str]) -> None:
+    visitor = await VisitorRepository(ctx.session).by_id(UUID(payload["visitor_id"]))
+    if visitor is None or not _active(visitor):
+        return
+    base = ctx.settings.frontend_url
+    await ctx.mailer.send(
+        EmailMessage(
+            to=visitor.email,
+            subject="You already have a Chautari account",
+            text=(
+                f"Namaste {visitor.full_name},\n\n"
+                "Someone tried to sign up with this email address, "
+                "but it already has an account.\n\n"
+                f"Log in: {base}/login\n"
+                f"Forgot your password? {base}/forgot-password\n\n"
+                "If this was not you, you can ignore this email.\n"
+            ),
+        )
+    )
+
+
+register_handler(VERIFY_EMAIL, verify_email)
+register_handler(ACCOUNT_EXISTS, account_exists)
+register_handler(RESEND_VERIFICATION, resend_verification)

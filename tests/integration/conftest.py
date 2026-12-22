@@ -5,6 +5,7 @@ The images match docker-compose.yml. Every test in this folder is marked
 """
 
 from collections.abc import AsyncIterator, Iterator
+from dataclasses import dataclass
 
 import httpx
 import pytest
@@ -18,12 +19,18 @@ import app.models  # noqa: F401  # registers every table on Base.metadata
 from app.core.clock import SystemClock
 from app.core.config import Settings
 from app.core.db import Base, Database
-from app.core.outbox import OutboxDeps
+from app.core.mail import EmailMessage
+from app.core.outbox import OutboxDeps, drain_outbox
+from app.core.passwords import PasswordHasher
 from app.core.redis import create_redis
+from app.core.services import Services
 from app.main import create_app
 from tests.helpers import (
+    FakeClock,
     RecordingMailer,
+    StaticBreachChecker,
     alembic_config,
+    bff_headers,
     make_settings,
     random_secret,
     running_client,
@@ -109,3 +116,43 @@ def mailer() -> RecordingMailer:
 @pytest.fixture
 def outbox_deps(migrated: Settings, mailer: RecordingMailer) -> OutboxDeps:
     return OutboxDeps(mailer=mailer, settings=migrated, clock=SystemClock())
+
+
+@dataclass
+class Api:
+    """The app on real PostgreSQL and Redis, called as the Next.js server calls it."""
+
+    client: httpx.AsyncClient
+    clock: FakeClock
+    breach: StaticBreachChecker
+    settings: Settings
+    db: Database
+    mailer: RecordingMailer
+    deps: OutboxDeps
+
+    async def deliver(self) -> list[EmailMessage]:
+        """Run the outbox relay as the worker would; the emails it sent."""
+        before = len(self.mailer.sent)
+        await drain_outbox(self.db, self.deps)
+        return self.mailer.sent[before:]
+
+
+@pytest.fixture
+async def api(
+    db: Database, redis_client: Redis, migrated: Settings, mailer: RecordingMailer
+) -> AsyncIterator[Api]:
+    """A fresh database and Redis, a hand-moved clock, and the BFF key on every call."""
+    clock = FakeClock()
+    breach = StaticBreachChecker()
+    services = Services(
+        clock=clock,
+        hasher=PasswordHasher(
+            time_cost=migrated.password_hash_time_cost,
+            memory_kib=migrated.password_hash_memory_kib,
+        ),
+        breach_checker=breach,
+    )
+    async with running_client(create_app(migrated, services=services)) as client:
+        client.headers.update(bff_headers(migrated))
+        deps = OutboxDeps(mailer=mailer, settings=migrated, clock=clock)
+        yield Api(client, clock, breach, migrated, db, mailer, deps)
