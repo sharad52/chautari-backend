@@ -15,12 +15,13 @@ after its side effect but before the commit, so handlers must be safe to repeat.
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 import structlog
 from redis.exceptions import RedisError
 from saq import Queue
+from saq.types import Context
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
@@ -165,9 +166,10 @@ async def drain_outbox(db: Database, deps: OutboxDeps, limit: int = 100) -> int:
     return handled
 
 
-async def relay_outbox(ctx: dict[str, Any]) -> int:
+async def relay_outbox(ctx: Context, /) -> int:
     """SAQ job: drain the outbox. The worker's startup puts `db` and `outbox_deps` in ctx."""
-    return await drain_outbox(ctx["db"], ctx["outbox_deps"])
+    extra = cast("dict[str, Any]", ctx)
+    return await drain_outbox(extra["db"], extra["outbox_deps"])
 
 
 async def close_queue(queue: Queue) -> None:
