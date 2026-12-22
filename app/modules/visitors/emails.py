@@ -17,6 +17,7 @@ from app.modules.visitors.repository import VisitorRepository
 VERIFY_EMAIL = "visitor.verify_email"
 ACCOUNT_EXISTS = "visitor.account_exists"
 RESEND_VERIFICATION = "visitor.resend_verification"
+NEW_DEVICE = "visitor.new_device"
 
 VERIFY_LIFETIME = timedelta(hours=24)
 
@@ -89,6 +90,32 @@ async def account_exists(ctx: OutboxContext, payload: dict[str, str]) -> None:
     )
 
 
+async def new_device(ctx: OutboxContext, payload: dict[str, str]) -> None:
+    """Names the time, the browser and the network (IP prefix), never the full IP."""
+    repo = VisitorRepository(ctx.session)
+    visitor = await repo.by_id(UUID(payload["visitor_id"]))
+    session = await repo.session_by_id(UUID(payload["session_id"]))
+    if not _active(visitor) or session is None or visitor is None:
+        return
+    when = session.created_at.strftime("%d %B %Y, %H:%M UTC")
+    await ctx.mailer.send(
+        EmailMessage(
+            to=visitor.email,
+            subject="New sign-in to your Chautari account",
+            text=(
+                f"Namaste {visitor.full_name},\n\n"
+                "Your account was just signed in to from a new device.\n\n"
+                f"When: {when}\n"
+                f"Browser: {session.user_agent or 'unknown'}\n"
+                f"Network: {session.ip_prefix}\n\n"
+                "If this was you, there is nothing to do. If not, change your password "
+                f"now and sign out everywhere: {ctx.settings.frontend_url}/account/security\n"
+            ),
+        )
+    )
+
+
 register_handler(VERIFY_EMAIL, verify_email)
 register_handler(ACCOUNT_EXISTS, account_exists)
 register_handler(RESEND_VERIFICATION, resend_verification)
+register_handler(NEW_DEVICE, new_device)

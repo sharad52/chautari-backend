@@ -129,6 +129,7 @@ class Api:
     db: Database
     mailer: RecordingMailer
     deps: OutboxDeps
+    services: Services
 
     async def deliver(self) -> list[EmailMessage]:
         """Run the outbox relay as the worker would; the emails it sent."""
@@ -155,4 +156,49 @@ async def api(
     async with running_client(create_app(migrated, services=services)) as client:
         client.headers.update(bff_headers(migrated))
         deps = OutboxDeps(mailer=mailer, settings=migrated, clock=clock)
-        yield Api(client, clock, breach, migrated, db, mailer, deps)
+        yield Api(client, clock, breach, migrated, db, mailer, deps, services)
+
+
+VISITOR_PASSWORD = "correct horse battery staple"
+
+
+@dataclass
+class VerifiedVisitor:
+    id: str
+    email: str
+    password: str
+    access_token: str
+    refresh_token: str
+
+    @property
+    def auth(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.access_token}"}
+
+
+async def make_verified_visitor(
+    api: Api, email: str = "asha@example.com", password: str = VISITOR_PASSWORD
+) -> VerifiedVisitor:
+    """Sign up, deliver the email and follow its link, as a person would."""
+    body = {
+        "fullName": "Asha Karki",
+        "email": email,
+        "phone": "+9779800000000",
+        "country": "NP",
+        "password": password,
+        "acceptTerms": True,
+        "termsVersion": "2026-12",
+    }
+    assert (await api.client.post("/api/v1/auth/signup", json=body)).status_code == 202
+    (message,) = await api.deliver()
+    token = message.text.split("#token=", 1)[1].split()[0]
+    verified = await api.client.post("/api/v1/auth/verify-email", json={"token": token})
+    assert verified.status_code == 200
+    data = verified.json()
+    return VerifiedVisitor(
+        data["visitor"]["id"], email, password, data["accessToken"], data["refreshToken"]
+    )
+
+
+@pytest.fixture
+async def verified_visitor(api: Api) -> VerifiedVisitor:
+    return await make_verified_visitor(api)

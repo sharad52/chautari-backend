@@ -14,17 +14,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.bff import RequestMeta
 from app.core.config import Settings
-from app.core.errors import FieldError, UnauthorizedError, ValidationFailedError
+from app.core.errors import ErrorCode, FieldError, UnauthorizedError, ValidationFailedError
 from app.core.outbox import add_outbox_message, kick_relay
 from app.core.ratelimit import RateLimiter
-from app.core.security import TokenPrefix, hash_token
+from app.core.security import TokenPrefix, hash_token, ip_prefix
 from app.core.services import Services
 from app.modules.visitors import emails
-from app.modules.visitors.limits import EMAIL_SEND_PER_EMAIL, EMAIL_SEND_PER_IP, TOKEN_IP
+from app.modules.visitors.limits import (
+    EMAIL_SEND_PER_EMAIL,
+    EMAIL_SEND_PER_IP,
+    LOGIN_FAILURES,
+    LOGIN_IP,
+    LOGIN_NETWORK,
+    REFRESH_IP,
+    TOKEN_IP,
+)
 from app.modules.visitors.models import Visitor
 from app.modules.visitors.repository import VisitorRepository
 from app.modules.visitors.schemas import SignupIn
-from app.modules.visitors.sessions import IssuedTokens, SessionService
+from app.modules.visitors.sessions import CurrentVisitor, IssuedTokens, SessionService
 
 BREACHED = FieldError(
     path="password",
@@ -113,3 +121,68 @@ class VisitorAuthService:
         await self._email_send_limits("resend", email, meta)
         await add_outbox_message(self.session, emails.RESEND_VERIFICATION, {"email": email})
         await self._commit_and_kick()
+
+    async def login(
+        self, email: str, password: str, meta: RequestMeta
+    ) -> tuple[Visitor, IssuedTokens]:
+        """Every failure looks the same (VA-04): wrong password, unknown email,
+        unverified, disabled or deleted all run Argon2 and answer invalid_credentials."""
+        failure_subject = f"{email}|{meta.client_ip}"
+        await self.limiter.check_blocked(LOGIN_FAILURES, failure_subject)
+        await self.limiter.hit(LOGIN_IP, meta.client_ip)
+        await self.limiter.hit(LOGIN_NETWORK, ip_prefix(meta.client_ip))
+        visitor = await self.repo.by_email(email)
+        matches = await self.services.hasher.verify(
+            visitor.password_hash if visitor else None, password
+        )
+        if (
+            visitor is None
+            or not matches
+            or visitor.email_verified_at is None
+            or visitor.status != "active"
+            or visitor.deleted_at is not None
+            or visitor.password_hash is None
+        ):
+            await self.limiter.record_failure(LOGIN_FAILURES, failure_subject)
+            raise UnauthorizedError(code=ErrorCode.INVALID_CREDENTIALS)
+        await self.limiter.reset(LOGIN_FAILURES, failure_subject)
+        now = self.services.clock.now()
+        if self.services.hasher.needs_rehash(visitor.password_hash):
+            visitor.password_hash = await self.services.hasher.hash(password)
+        session, tokens = await self.sessions.create(visitor, meta)
+        visitor.last_login_at = now
+        visitor.updated_at = now
+        if await self.repo.has_earlier_sessions(
+            visitor.id, exclude=session.id
+        ) and not await self.repo.has_seen_device(
+            visitor.id, session.user_agent, session.ip_prefix, exclude=session.id
+        ):
+            await add_outbox_message(
+                self.session,
+                emails.NEW_DEVICE,
+                {"visitor_id": str(visitor.id), "session_id": str(session.id)},
+            )
+        await self._commit_and_kick()
+        return visitor, tokens
+
+    async def refresh(self, refresh_token: str, meta: RequestMeta) -> IssuedTokens:
+        await self.limiter.hit(REFRESH_IP, meta.client_ip)
+        tokens = await self.sessions.rotate(refresh_token)
+        await self.session.commit()
+        return tokens
+
+    async def logout(self, current: CurrentVisitor, refresh_token: str) -> None:
+        """End the caller's session, and the refresh token's session if it is theirs.
+        Someone else's token is ignored: the answer is 204 either way."""
+        await self.sessions.revoke(current.session_id, "logout")
+        if refresh_token.startswith(TokenPrefix.VISITOR_REFRESH.value):
+            token = await self.repo.token_for_update(hash_token(refresh_token), "refresh")
+            if token is not None and token.session_id != current.session_id:
+                owner = await self.repo.session_by_id(token.session_id)
+                if owner is not None and owner.visitor_id == current.visitor.id:
+                    await self.sessions.revoke(owner.id, "logout")
+        await self.session.commit()
+
+    async def logout_all(self, current: CurrentVisitor) -> None:
+        await self.sessions.revoke_all(current.visitor.id, "logout_all")
+        await self.session.commit()
