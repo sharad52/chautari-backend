@@ -1,0 +1,224 @@
+"""Queries for visitors, their sessions and tokens. No commits here: services own
+transactions."""
+
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import exists, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.ids import new_id
+from app.modules.visitors.models import (
+    Visitor,
+    VisitorActionToken,
+    VisitorSession,
+    VisitorSessionToken,
+)
+
+
+class VisitorRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    # Visitors
+
+    async def insert_if_absent(self, **fields: Any) -> UUID | None:
+        """Insert a visitor unless the email exists. None when it does."""
+        statement = (
+            insert(Visitor)
+            .values(id=new_id(), **fields)
+            .on_conflict_do_nothing(index_elements=[Visitor.email])
+            .returning(Visitor.id)
+        )
+        result: UUID | None = await self.session.scalar(statement)
+        return result
+
+    async def by_email(self, email: str) -> Visitor | None:
+        return await self.session.scalar(select(Visitor).where(Visitor.email == email))
+
+    async def by_id(self, visitor_id: UUID, *, for_update: bool = False) -> Visitor | None:
+        statement = select(Visitor).where(Visitor.id == visitor_id)
+        if for_update:
+            statement = statement.with_for_update()
+        return await self.session.scalar(statement)
+
+    # Sessions and their tokens
+
+    async def add_session(
+        self,
+        *,
+        visitor_id: UUID,
+        now: datetime,
+        absolute_expires_at: datetime,
+        user_agent: str | None,
+        ip_prefix: str,
+    ) -> VisitorSession:
+        session = VisitorSession(
+            id=new_id(),
+            visitor_id=visitor_id,
+            created_at=now,
+            last_seen_at=now,
+            absolute_expires_at=absolute_expires_at,
+            user_agent=user_agent,
+            ip_prefix=ip_prefix,
+        )
+        self.session.add(session)
+        await self.session.flush()
+        return session
+
+    async def add_token(  # noqa: PLR0913  # one keyword per column
+        self,
+        *,
+        session_id: UUID,
+        kind: str,
+        token_hash: bytes,
+        expires_at: datetime,
+        now: datetime,
+        parent_id: UUID | None = None,
+    ) -> VisitorSessionToken:
+        token = VisitorSessionToken(
+            id=new_id(),
+            session_id=session_id,
+            kind=kind,
+            token_hash=token_hash,
+            expires_at=expires_at,
+            created_at=now,
+            parent_id=parent_id,
+        )
+        self.session.add(token)
+        await self.session.flush()
+        return token
+
+    async def token_for_update(self, token_hash: bytes, kind: str) -> VisitorSessionToken | None:
+        return await self.session.scalar(
+            select(VisitorSessionToken)
+            .where(VisitorSessionToken.token_hash == token_hash, VisitorSessionToken.kind == kind)
+            .with_for_update()
+        )
+
+    async def session_by_id(self, session_id: UUID) -> VisitorSession | None:
+        return await self.session.get(VisitorSession, session_id)
+
+    async def access_context(
+        self, token_hash: bytes
+    ) -> tuple[VisitorSessionToken, VisitorSession, Visitor] | None:
+        row = (
+            await self.session.execute(
+                select(VisitorSessionToken, VisitorSession, Visitor)
+                .join(VisitorSession, VisitorSession.id == VisitorSessionToken.session_id)
+                .join(Visitor, Visitor.id == VisitorSession.visitor_id)
+                .where(
+                    VisitorSessionToken.token_hash == token_hash,
+                    VisitorSessionToken.kind == "access",
+                )
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+        token, session, visitor = row
+        return token, session, visitor
+
+    async def children_of(self, token_id: UUID) -> list[VisitorSessionToken]:
+        rows = await self.session.scalars(
+            select(VisitorSessionToken).where(VisitorSessionToken.parent_id == token_id)
+        )
+        return list(rows)
+
+    async def revoke_session(self, session_id: UUID, *, reason: str, now: datetime) -> None:
+        await self.session.execute(
+            update(VisitorSession)
+            .where(VisitorSession.id == session_id, VisitorSession.revoked_at.is_(None))
+            .values(revoked_at=now, revoked_reason=reason)
+        )
+
+    async def revoke_sessions(
+        self,
+        visitor_id: UUID,
+        *,
+        reason: str,
+        now: datetime,
+        except_session: UUID | None = None,
+    ) -> int:
+        statement = (
+            update(VisitorSession)
+            .where(VisitorSession.visitor_id == visitor_id, VisitorSession.revoked_at.is_(None))
+            .values(revoked_at=now, revoked_reason=reason)
+        )
+        if except_session is not None:
+            statement = statement.where(VisitorSession.id != except_session)
+        result = await self.session.execute(statement)
+        return int(result.rowcount)  # type: ignore[attr-defined]
+
+    async def has_earlier_sessions(self, visitor_id: UUID, *, exclude: UUID) -> bool:
+        found = await self.session.scalar(
+            select(
+                exists().where(
+                    VisitorSession.visitor_id == visitor_id, VisitorSession.id != exclude
+                )
+            )
+        )
+        return bool(found)
+
+    async def has_seen_device(
+        self, visitor_id: UUID, user_agent: str | None, ip_prefix: str, *, exclude: UUID
+    ) -> bool:
+        found = await self.session.scalar(
+            select(
+                exists().where(
+                    VisitorSession.visitor_id == visitor_id,
+                    VisitorSession.id != exclude,
+                    VisitorSession.user_agent.is_not_distinct_from(user_agent),
+                    VisitorSession.ip_prefix == ip_prefix,
+                )
+            )
+        )
+        return bool(found)
+
+    # Email verification and password reset tokens
+
+    async def supersede_action_tokens(self, visitor_id: UUID, purpose: str, now: datetime) -> None:
+        await self.session.execute(
+            update(VisitorActionToken)
+            .where(
+                VisitorActionToken.visitor_id == visitor_id,
+                VisitorActionToken.purpose == purpose,
+                VisitorActionToken.used_at.is_(None),
+                VisitorActionToken.superseded_at.is_(None),
+            )
+            .values(superseded_at=now)
+        )
+
+    async def add_action_token(
+        self,
+        *,
+        visitor_id: UUID,
+        purpose: str,
+        token_hash: bytes,
+        expires_at: datetime,
+        now: datetime,
+    ) -> VisitorActionToken:
+        token = VisitorActionToken(
+            id=new_id(),
+            visitor_id=visitor_id,
+            purpose=purpose,
+            token_hash=token_hash,
+            expires_at=expires_at,
+            created_at=now,
+        )
+        self.session.add(token)
+        await self.session.flush()
+        return token
+
+    async def action_token_for_update(
+        self, token_hash: bytes, purpose: str
+    ) -> VisitorActionToken | None:
+        return await self.session.scalar(
+            select(VisitorActionToken)
+            .where(
+                VisitorActionToken.token_hash == token_hash,
+                VisitorActionToken.purpose == purpose,
+            )
+            .with_for_update()
+        )

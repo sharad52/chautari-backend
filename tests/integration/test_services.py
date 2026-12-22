@@ -22,7 +22,7 @@ async def test_ready_when_database_and_redis_are_up(client: httpx.AsyncClient) -
     assert response.json() == {"status": "ok", "checks": {"database": "ok", "redis": "ok"}}
 
 
-HEAD = "0002"
+HEAD = "0003"
 
 
 async def _fresh_database(url: str, name: str) -> str:

@@ -5,5 +5,17 @@ and the test fixtures import it; add each new module's models here.
 """
 
 from app.core.outbox import OutboxMessage
+from app.modules.visitors.models import (
+    Visitor,
+    VisitorActionToken,
+    VisitorSession,
+    VisitorSessionToken,
+)
 
-__all__ = ["OutboxMessage"]
+__all__ = [
+    "OutboxMessage",
+    "Visitor",
+    "VisitorActionToken",
+    "VisitorSession",
+    "VisitorSessionToken",
+]
