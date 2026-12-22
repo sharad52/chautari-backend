@@ -1,0 +1,55 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+/secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+.venv/
+venv/
+
+# Tool caches and reports
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+.coverage.*
+coverage.xml
+/htmlcov/
+
+# Local data: uploads, volumes, database dumps
+/data/
+/uploads/
+*.dump
+*.sql.gz
+*.sqlite3
+*.log
+
+# Personal Claude Code settings (CLAUDE.md is committed)
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Editors and operating systems
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+
+# Docker
+docker-compose.override.yml
+compose.override.yml
+
+# Commit these on purpose: uv.lock, .python-version, migrations/

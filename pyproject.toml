@@ -1,0 +1,101 @@
+[project]
+name = "chautari-backend"
+version = "0.1.0"
+description = "API and worker for Chautari, a Nepal trekking platform."
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "fastapi>=0.168.4",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "redis>=8.2.1",
+    "saq>=0.26.5",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "structlog>=26.1.0",
+    "typer>=0.29.5",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[project.scripts]
+chautari = "app.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "mypy>=2.5.0",
+    "pip-audit>=2.10.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "pyyaml>=6.0.5",
+    "ruff>=0.17.8",
+    "testcontainers[postgres,redis]>=4.15.0",
+    "types-pyyaml>=6.0.12.20261220",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "app"
+module-root = ""
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "N", "UP", "B", "A", "C4", "S", "ASYNC", "SIM", "PT",
+    "RET", "PL", "RUF", "BLE", "DTZ", "T20", "ERA", "PIE", "TRY", "FBT", "LOG", "G",
+]
+ignore = [
+    "PLR2004",  # magic values are fine for status codes and limits
+    "TRY003",   # messages in exceptions are fine
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S311", "PLR2004", "FBT"]
+"migrations/**" = ["ERA"]
+"app/cli.py" = ["FBT", "T20"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "typer.Option", "typer.Argument"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool", "possibly-undefined"]
+plugins = ["pydantic.mypy"]
+files = ["app", "tests", "migrations"]
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*"]
+ignore_missing_imports = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+[tool.pytest.ini_options]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+filterwarnings = ["error"]
+markers = ["integration: runs against real PostgreSQL and Redis started by Testcontainers"]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

@@ -1,0 +1,159 @@
+# Chautari Backend
+
+API for Chautari, a Nepal trekking platform: published trekking content, visitor accounts, bookings and payments, and the superadmin panel that manages the site.
+
+The web app lives in a separate repository, `chautari-frontend`.
+
+> **Status:** the scaffold is in place: settings, database, Redis, logging, errors, health checks, worker, tooling and CI. There are no business endpoints yet. The superadmin commands and demo content described below are planned, not built.
+
+## Stack
+
+| Area | Choice |
+| --- | --- |
+| Language and tooling | Python 3.13, uv, Ruff, mypy, pre-commit |
+| API | FastAPI, Pydantic v2 |
+| Database | PostgreSQL, SQLAlchemy 2 (async), asyncpg, Alembic |
+| Cache, rate limits, job queue | Redis |
+| Background jobs | [SAQ](https://github.com/tobymao/saq) on Redis (email, image processing, booking expiry) |
+| Files | S3-compatible object storage; [SeaweedFS](https://github.com/seaweedfs/seaweedfs) locally |
+| Passwords and MFA | Argon2id, TOTP |
+| Command line | Typer |
+| Tests | pytest, httpx, Testcontainers |
+| Local services | Docker Compose, Mailpit |
+
+Two choices replace the original plan (decided 2026-12-22):
+
+- **SAQ instead of Arq.** Arq has been in maintenance-only mode since October 2025 ([arq#510](https://github.com/python-arq/arq/issues/510)). SAQ works the same way (asyncio on Redis) and is actively released.
+- **SeaweedFS instead of MinIO** for local storage. The MinIO community edition no longer ships a maintained image. The app speaks plain S3, so only `docker-compose.yml` knows which server runs.
+
+## Architecture
+
+A modular monolith: one deployable API and one worker, split into modules with clear boundaries.
+
+```text
+Browser -> Next.js server (chautari-frontend) -> FastAPI -> PostgreSQL
+                                                    |----> Redis -> worker
+Payment provider -- signed webhook ---------------->|----> object storage
+```
+
+- The browser never calls this API directly. The Next.js server does, and identifies itself with a service token.
+- Visitor and superadmin sessions are separate. Both are opaque, stored hashed, and revocable.
+- There is no endpoint for creating a superadmin. It is done from the command line only.
+
+### Project layout
+
+```text
+app/
+  main.py            API entry point
+  cli.py             Management commands
+  worker.py          Background job entry point
+  core/              Config, database, Redis, errors, logging, request IDs, health checks, IDs
+  modules/           One folder per domain: router, schemas, service, repository, models (empty so far)
+migrations/          Alembic migrations
+tests/               unit/ and integration/ (integration tests start PostgreSQL and Redis with Testcontainers)
+docs/
+  api/               OpenAPI contract and security requirements
+  architecture/      Design documents and decisions
+Dockerfile           One image for the API and the worker
+docker-compose.yml   Local services
+```
+
+## Getting started
+
+### Requirements
+
+- Docker with Compose
+- [uv](https://docs.astral.sh/uv/)
+- Make
+
+On Windows, clone the repository inside the WSL file system (for example `~/projects`), not under `/mnt/c`. File watching and Docker volumes are much faster there.
+
+### Setup
+
+```bash
+cp .env.example .env        # then replace every change-me value
+make install                # uv sync and the git hooks
+make up                     # PostgreSQL, Redis, storage, Mailpit; waits until healthy
+make migrate
+make seed                   # demo content, development only (nothing to load yet)
+make dev                    # API with reload
+make worker                 # in a second terminal
+```
+
+`change-me` values are accepted only with `APP_ENV=development`. In any other environment the app refuses to start while a secret is missing or a placeholder, `FRONTEND_SERVICE_TOKEN` or `PAYMENT_WEBHOOK_SECRET` is shorter than 32 characters, `MFA_ENCRYPTION_KEY` is not a Fernet key, or, in production, `PAYMENT_PROVIDER=mock`. `uv run chautari check-config` shows the settings with secrets hidden and lists what would fail.
+
+| Service | Address |
+| --- | --- |
+| API | http://localhost:8001 |
+| API docs (not in production) | http://localhost:8001/docs |
+| Health checks | http://localhost:8001/health/live and `/health/ready` |
+| Mailpit inbox | http://localhost:8026 (SMTP on `localhost:1026`) |
+| PostgreSQL | localhost:5435 |
+| Redis | localhost:6381 |
+| Object storage (S3 API) | http://localhost:9100 |
+
+Every port binds to `127.0.0.1` and is set in `.env` (`APP_PORT`, `POSTGRES_PORT`, `REDIS_PORT`, `S3_PORT`, `SMTP_PORT`, `MAILPIT_UI_PORT`). They differ from the usual defaults so other local projects can run at the same time. If you change one, update `DATABASE_URL`, `REDIS_URL` or `S3_ENDPOINT_URL` to match.
+
+`make up-app` also builds the image and runs the API and worker in containers (stop `make dev` first, because both use `APP_PORT`).
+
+### Create a superadmin
+
+> Planned: these commands are not built yet.
+
+```bash
+uv run chautari superadmin create --email you@example.com
+```
+
+The password is requested through a hidden prompt. Never pass it as an argument, because arguments are kept in shell history. TOTP enrolment is required at first login.
+
+Other commands: `superadmin list`, `disable`, `reset-password`, `reset-mfa`, `revoke-sessions`.
+
+## Development
+
+| Command | Purpose |
+| --- | --- |
+| `make check` | Lint, format check, type check and tests |
+| `make test` | Tests only, with coverage (Docker must be running) |
+| `make lint` / `make typecheck` | Ruff and format check / mypy (strict) |
+| `make format` | Format code and apply safe lint fixes |
+| `make audit` | Check the locked dependencies for known vulnerabilities (pip-audit) |
+| `make secrets` | Scan the working tree and git history for secrets (gitleaks) |
+| `make migration m="add guides"` | Generate a migration (review it before committing) |
+| `make migrate` | Apply migrations |
+| `make openapi` | Export the generated OpenAPI document to `docs/api/openapi.generated.json` |
+| `make up` / `make up-app` | Start local services / also the API and worker containers |
+| `make down` / `make reset` | Stop local services / stop them and delete their data |
+| `make ps` / `make logs` | Service status / follow logs |
+| `make docker-build` | Build the API and worker image |
+| `make help` | List every command |
+
+Other `chautari` commands: `api`, `worker`, `check-config`, `seed`, `openapi` (`uv run chautari --help`).
+
+The pre-commit hooks (installed by `make install`) run Ruff, mypy, `uv lock` checks, file hygiene checks and gitleaks on every commit. CI (`.github/workflows/ci.yml`) runs lint, type check, tests against real PostgreSQL and Redis, pip-audit, gitleaks over the full history, and an image build that checks the image runs as a non-root user.
+
+## API conventions
+
+- Base path: `/api/v1`, with `/auth`, `/admin/auth`, `/admin`, `/public`, `/bookings` and `/payments`.
+- `/public` returns published content only.
+- Money is stored as integer minor units plus an ISO 4217 currency code.
+- Times are stored in UTC and returned as ISO 8601.
+- The contract is [`docs/api/openapi.yaml`](docs/api/openapi.yaml), with the design in [`docs/architecture/`](docs/architecture/). Both are copies of the approved versions from `chautari-frontend` (branch `auth-admin`, commit `7218444`). Change them only through a reviewed contract change.
+- All errors are RFC 9457 problem details (`application/problem+json`), matching the contract's `Problem` schema:
+  `{"type": "https://errors.himalayanstoriestrek/validation", "title": "Invalid input.", "status": 422, "code": "validation", "fields": [{"path": "contact.email", "code": "...", "message": "..."}], "requestId": "..."}`.
+  `code` is always one of the contract's codes; `detail`, `fields`, `retryAfter`, `captchaRequired` and `current` appear only when they apply. Unexpected errors return `code: server` with no details; the details are in the logs. A test fails if the codes or fields drift from the contract.
+- Every response has an `X-Request-ID` header, equal to `requestId` in error bodies and present on every log line. A short, plain ID sent by the caller is kept; anything else is replaced.
+- Health checks are outside the versioned API: `GET /health/live` (the process answers) and `GET /health/ready` (PostgreSQL and Redis answer, otherwise `503` with `code: server` and the failing checks in `fields`). They need no `X-BFF-Key`.
+- New primary keys are UUIDv7 (`app.core.ids.new_id()`).
+
+## Security
+
+- Never commit `.env`, keys, database dumps or real customer data.
+- Prices, totals and seat availability are always calculated by the server.
+- A booking is paid only after the server verifies the payment with the provider.
+- Report vulnerabilities privately to the maintainer. Do not open a public issue.
+
+## Contributing
+
+1. Branch from `main`: `feat/...`, `fix/...` or `chore/...`.
+2. Keep commits small and use [Conventional Commits](https://www.conventionalcommits.org/).
+3. Run `make check` before opening a pull request.

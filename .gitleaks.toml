@@ -1,0 +1,13 @@
+# gitleaks configuration: the default rules, plus paths that are never project code.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Local environments, caches and generated files"
+paths = [
+  '''(^|/)\.venv/''',
+  '''(^|/)\.(mypy|ruff|pytest)_cache/''',
+  '''(^|/)__pycache__/''',
+  '''(^|/)uv\.lock$''',
+]
+# .env is deliberately not allowlisted: if it is ever staged by force, the hook must see it.

@@ -1,0 +1,68 @@
+"""API entry point: the app factory.
+
+`create_app()` builds a fresh FastAPI app from settings, so tests can make one per
+case. Uvicorn runs it with `--factory app.main:create_app`.
+
+Routes:
+- `/health/live` and `/health/ready`: probes, outside the versioned API.
+- `/api/v1/...`: the API. Domain modules add their routers to `api_v1`.
+"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import structlog
+from fastapi import APIRouter, FastAPI
+
+from app.core import health
+from app.core.config import Settings, get_settings
+from app.core.db import Database
+from app.core.errors import register_error_handlers
+from app.core.logging import configure_logging
+from app.core.middleware import RequestContextMiddleware
+from app.core.redis import create_redis
+
+API_PREFIX = "/api/v1"
+
+logger = structlog.get_logger(__name__)
+
+
+def build_api_router() -> APIRouter:
+    """The versioned API. Module routers (auth, admin, public, ...) are added here."""
+    return APIRouter(prefix=API_PREFIX)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(level=settings.log_level, json=not settings.is_development)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.db = Database.from_settings(settings)
+        app.state.redis = create_redis(settings)
+        logger.info("startup", env=settings.app_env.value)
+        try:
+            yield
+        finally:
+            await app.state.redis.aclose()
+            await app.state.db.dispose()
+            logger.info("shutdown")
+
+    docs_enabled = not settings.is_production
+    app = FastAPI(
+        title="Chautari API",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )
+    app.state.settings = settings
+
+    register_error_handlers(app)
+    app.include_router(health.router)
+    app.include_router(build_api_router())
+
+    # No CORS: the browser never calls this API, only the Next.js server does.
+    app.add_middleware(RequestContextMiddleware)
+    return app
