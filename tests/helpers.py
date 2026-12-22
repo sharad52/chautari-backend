@@ -4,6 +4,7 @@ import base64
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -32,6 +33,7 @@ def valid_secrets() -> dict[str, Any]:
         "s3_access_key_id": random_secret(),
         "s3_secret_access_key": random_secret(),
         "payment_webhook_secret": random_secret(),
+        "session_token_key": random_secret(),
     }
 
 
@@ -52,10 +54,48 @@ def make_settings(**overrides: Any) -> Settings:
         "app_env": "test",
         "database_url": database_url_with_password(UNREACHABLE_DATABASE_URL, random_secret()),
         "redis_url": UNREACHABLE_REDIS_URL,
+        # Cheap Argon2 and no outside calls, so tests stay fast and offline.
+        "password_hash_time_cost": 1,
+        "password_hash_memory_kib": 8192,
+        "breach_check_enabled": False,
         **valid_secrets(),
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)
+
+
+def production_settings(**overrides: Any) -> Settings:
+    """Settings that pass every production check, with `overrides` applied."""
+    values: dict[str, Any] = {
+        "app_env": "production",
+        "payment_provider": "real",
+        "smtp_security": "starttls",
+    }
+    values.update(overrides)
+    return make_settings(**values)
+
+
+class FakeClock:
+    """A clock the test moves by hand."""
+
+    def __init__(self, now: datetime | None = None) -> None:
+        self._now = now or datetime(2027, 3, 1, 6, 0, tzinfo=UTC)
+
+    def now(self) -> datetime:
+        return self._now
+
+    def advance(self, **delta: float) -> None:
+        self._now += timedelta(**delta)
+
+
+class StaticBreachChecker:
+    """Reports exactly the given passwords as breached."""
+
+    def __init__(self, breached: set[str] | None = None) -> None:
+        self.breached = breached or set()
+
+    async def is_breached(self, password: str) -> bool:
+        return password in self.breached
 
 
 @asynccontextmanager

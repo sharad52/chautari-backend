@@ -80,7 +80,7 @@ make dev                    # API with reload
 make worker                 # in a second terminal
 ```
 
-`change-me` values are accepted only with `APP_ENV=development`. In any other environment the app refuses to start while a secret is missing or a placeholder, `FRONTEND_SERVICE_TOKEN` or `PAYMENT_WEBHOOK_SECRET` is shorter than 32 characters, `MFA_ENCRYPTION_KEY` is not a Fernet key, or, in production, `PAYMENT_PROVIDER=mock`. `uv run chautari check-config` shows the settings with secrets hidden and lists what would fail.
+`change-me` values are accepted only with `APP_ENV=development`. In any other environment the app refuses to start while a secret is missing or a placeholder, `FRONTEND_SERVICE_TOKEN`, `PAYMENT_WEBHOOK_SECRET` or `SESSION_TOKEN_KEY` is shorter than 32 characters, `MFA_ENCRYPTION_KEY` is not a Fernet key, or, in production, `PAYMENT_PROVIDER=mock` or `SMTP_SECURITY=none`. `uv run chautari check-config` shows the settings with secrets hidden and lists what would fail.
 
 | Service | Address |
 | --- | --- |

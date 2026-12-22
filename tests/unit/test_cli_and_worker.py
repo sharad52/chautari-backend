@@ -24,6 +24,7 @@ def env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> pytest.MonkeyPatch:
 def test_seed_refuses_outside_development(env: pytest.MonkeyPatch) -> None:
     env.setenv("APP_ENV", "production")
     env.setenv("PAYMENT_PROVIDER", "real")
+    env.setenv("SMTP_SECURITY", "starttls")
     result = runner.invoke(cli, ["seed"])
     assert result.exit_code == 1
     assert "Refusing to seed with APP_ENV=production" in result.output

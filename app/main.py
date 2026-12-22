@@ -11,6 +11,7 @@ Routes:
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 import structlog
 from fastapi import APIRouter, FastAPI
 
@@ -23,6 +24,7 @@ from app.core.limits import BodySizeLimitMiddleware
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.redis import create_redis
+from app.core.services import Services, build_services
 
 API_PREFIX = "/api/v1"
 
@@ -34,9 +36,10 @@ def build_api_router() -> APIRouter:
     return APIRouter(prefix=API_PREFIX)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, services: Services | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(level=settings.log_level, json=not settings.is_development)
+    http_client = httpx.AsyncClient()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -48,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await app.state.redis.aclose()
             await app.state.db.dispose()
+            await http_client.aclose()
             logger.info("shutdown")
 
     docs_enabled = not settings.is_production
@@ -60,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if docs_enabled else None,
     )
     app.state.settings = settings
+    app.state.services = services or build_services(settings, http_client)
 
     register_error_handlers(app)
     app.include_router(health.router)

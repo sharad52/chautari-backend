@@ -9,7 +9,7 @@ import base64
 import binascii
 from enum import StrEnum
 from functools import lru_cache
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -49,11 +49,20 @@ class Settings(BaseSettings):
     # Secrets shared with the Next.js server and used for MFA
     frontend_service_token: SecretStr = SecretStr("")
     mfa_encryption_key: SecretStr = SecretStr("")
+    # Server key for deriving rotated session tokens. Changing it ends every session.
+    session_token_key: SecretStr = SecretStr("")
 
-    # Sessions
-    visitor_session_days: int = Field(default=14, ge=1, le=90)
+    # Sessions: visitor refresh slides by VISITOR_SESSION_DAYS, never past the absolute limit
+    visitor_session_days: int = Field(default=30, ge=1, le=365)
+    visitor_session_absolute_days: int = Field(default=90, ge=1, le=365)
     admin_idle_minutes: int = Field(default=15, ge=1, le=60)
     admin_absolute_hours: int = Field(default=8, ge=1, le=24)
+
+    # Passwords: Argon2id cost (defaults are argon2-cffi's RFC 9106 low-memory profile)
+    password_hash_time_cost: int = Field(default=3, ge=1, le=10)
+    password_hash_memory_kib: int = Field(default=65536, ge=8192, le=1048576)
+    # Check new passwords against Have I Been Pwned (only a 5-character hash prefix is sent)
+    breach_check_enabled: bool = True
 
     # S3-compatible storage
     s3_endpoint_url: str | None = None
@@ -68,6 +77,8 @@ class Settings(BaseSettings):
     smtp_username: str = ""
     smtp_password: SecretStr = SecretStr("")
     mail_from: str = "Chautari <no-reply@example.com>"
+    # "none" (Mailpit), "starttls" or "tls". Production refuses "none".
+    smtp_security: Literal["none", "starttls", "tls"] = "none"
 
     # Payments
     payment_provider: str = "mock"
@@ -97,6 +108,7 @@ class Settings(BaseSettings):
             "S3_ACCESS_KEY_ID": self.s3_access_key_id.get_secret_value(),
             "S3_SECRET_ACCESS_KEY": self.s3_secret_access_key.get_secret_value(),
             "PAYMENT_WEBHOOK_SECRET": self.payment_webhook_secret.get_secret_value(),
+            "SESSION_TOKEN_KEY": self.session_token_key.get_secret_value(),
         }
 
     def placeholder_secrets(self) -> list[str]:
@@ -114,6 +126,7 @@ class Settings(BaseSettings):
         for name, secret in (
             ("FRONTEND_SERVICE_TOKEN", self.frontend_service_token),
             ("PAYMENT_WEBHOOK_SECRET", self.payment_webhook_secret),
+            ("SESSION_TOKEN_KEY", self.session_token_key),
         ):
             value = secret.get_secret_value()
             if name not in placeholders and len(value) < MIN_SHARED_SECRET_LENGTH:
@@ -123,7 +136,16 @@ class Settings(BaseSettings):
             problems.append("MFA_ENCRYPTION_KEY is not a valid Fernet key")
         if self.is_production and self.payment_provider == "mock":
             problems.append("PAYMENT_PROVIDER=mock is not allowed in production")
+        if self.is_production and self.smtp_security == "none":
+            problems.append("SMTP_SECURITY=none is not allowed in production")
         return problems
+
+    @model_validator(mode="after")
+    def _sliding_within_absolute(self) -> Self:
+        if self.visitor_session_days > self.visitor_session_absolute_days:
+            msg = "VISITOR_SESSION_DAYS cannot exceed VISITOR_SESSION_ABSOLUTE_DAYS"
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _fail_fast_outside_development(self) -> Self:

@@ -8,6 +8,7 @@ from tests.helpers import (
     UNREACHABLE_DATABASE_URL,
     database_url_with_password,
     make_settings,
+    production_settings,
     random_secret,
 )
 
@@ -17,6 +18,7 @@ SECRET_FIELDS = [
     ("s3_access_key_id", "S3_ACCESS_KEY_ID"),
     ("s3_secret_access_key", "S3_SECRET_ACCESS_KEY"),
     ("payment_webhook_secret", "PAYMENT_WEBHOOK_SECRET"),
+    ("session_token_key", "SESSION_TOKEN_KEY"),
 ]
 NON_DEVELOPMENT = ["test", "staging", "production"]
 
@@ -31,7 +33,7 @@ def placeholders() -> dict[str, str]:
 def test_development_accepts_placeholders() -> None:
     settings = make_settings(app_env="development", **placeholders())
     assert settings.is_development
-    assert len(settings.placeholder_secrets()) == 6
+    assert len(settings.placeholder_secrets()) == 7
 
 
 @pytest.mark.parametrize("env", NON_DEVELOPMENT)
@@ -54,7 +56,9 @@ def test_outside_development_rejects_placeholder_database_password(env: str) -> 
         make_settings(app_env=env, database_url=url, payment_provider="real")
 
 
-@pytest.mark.parametrize("field", ["frontend_service_token", "payment_webhook_secret"])
+@pytest.mark.parametrize(
+    "field", ["frontend_service_token", "payment_webhook_secret", "session_token_key"]
+)
 def test_short_shared_secret_is_rejected(field: str) -> None:
     with pytest.raises(ValidationError, match="at least 32 characters"):
         make_settings(**{field: "short-but-not-a-placeholder"})
@@ -67,13 +71,33 @@ def test_invalid_fernet_key_is_rejected() -> None:
 
 def test_mock_payments_refused_in_production() -> None:
     with pytest.raises(ValidationError, match="PAYMENT_PROVIDER=mock"):
-        make_settings(app_env="production", payment_provider="mock")
+        production_settings(payment_provider="mock")
 
 
 def test_valid_production_settings_load() -> None:
-    settings = make_settings(app_env="production", payment_provider="real")
+    settings = production_settings()
     assert settings.is_production
     assert settings.configuration_problems() == []
+
+
+def test_production_refuses_plain_smtp() -> None:
+    with pytest.raises(ValidationError, match="SMTP_SECURITY=none"):
+        production_settings(smtp_security="none")
+
+
+def test_staging_allows_plain_smtp() -> None:
+    assert make_settings(app_env="staging", smtp_security="none").smtp_security == "none"
+
+
+def test_session_lifetimes_default_to_the_approved_values() -> None:
+    settings = make_settings()
+    assert settings.visitor_session_days == 30
+    assert settings.visitor_session_absolute_days == 90
+
+
+def test_sliding_session_cannot_outlast_the_absolute_limit() -> None:
+    with pytest.raises(ValidationError, match="VISITOR_SESSION_DAYS"):
+        make_settings(visitor_session_days=91, visitor_session_absolute_days=90)
 
 
 def test_missing_connection_urls_fail_everywhere() -> None:

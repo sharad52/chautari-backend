@@ -23,7 +23,7 @@ from app.core.errors import (
 )
 from app.core.ids import is_uuid7
 from app.main import API_PREFIX, create_app
-from tests.helpers import bff_headers, make_settings, running_client
+from tests.helpers import bff_headers, make_settings, production_settings, running_client
 
 PROBLEM_KEYS = {
     "type", "title", "status", "code", "detail", "fields",
@@ -233,7 +233,7 @@ async def test_security_headers_on_every_response(client: httpx.AsyncClient, pat
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
 async def test_docs_are_disabled_in_production(path: str) -> None:
-    settings = make_settings(app_env="production", payment_provider="real")
+    settings = production_settings()
     async with running_client(create_app(settings)) as c:
         response = await c.get(path)
     assert response.status_code == 404
