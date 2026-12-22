@@ -8,11 +8,15 @@ functions to `JOBS`.
 from typing import Any
 
 import structlog
-from saq import Job, Queue
+from saq import CronJob, Job, Queue
 from saq.types import Context, SettingsDict
 
+from app.core.clock import SystemClock
 from app.core.config import get_settings
+from app.core.db import Database
 from app.core.logging import configure_logging
+from app.core.mail import SmtpMailer
+from app.core.outbox import OutboxDeps, relay_outbox
 
 QUEUE_NAME = "chautari"
 
@@ -35,14 +39,26 @@ async def ping(_ctx: Context) -> str:
     return "pong"
 
 
-JOBS: list[Any] = [ping]
+JOBS: list[Any] = [ping, relay_outbox]
+# The relay also runs every minute, so a message whose kick was lost still goes out.
+CRON_JOBS: list[CronJob[Context]] = [CronJob(relay_outbox, cron="* * * * *")]
 
 
-async def _startup(_ctx: Context) -> None:
+async def _startup(ctx: Context) -> None:
+    settings = get_settings()
+    context: dict[str, Any] = ctx  # type: ignore[assignment]
+    context["db"] = Database.from_settings(settings)
+    context["outbox_deps"] = OutboxDeps(
+        mailer=SmtpMailer(settings), settings=settings, clock=SystemClock()
+    )
     logger.info("worker_startup", queue=QUEUE_NAME)
 
 
-async def _shutdown(_ctx: Context) -> None:
+async def _shutdown(ctx: Context) -> None:
+    context: dict[str, Any] = ctx  # type: ignore[assignment]
+    database = context.get("db")
+    if database is not None:
+        await database.dispose()
     logger.info("worker_shutdown", queue=QUEUE_NAME)
 
 
@@ -57,6 +73,7 @@ def get_worker_settings() -> SettingsDict[Context]:
     return {
         "queue": create_queue(),
         "functions": JOBS,
+        "cron_jobs": CRON_JOBS,
         "concurrency": 10,
         "startup": _startup,
         "shutdown": _shutdown,

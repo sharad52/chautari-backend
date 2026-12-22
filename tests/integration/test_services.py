@@ -3,13 +3,17 @@ import contextlib
 
 import httpx
 from alembic import command
-from alembic.config import Config
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
 from saq import Queue, Status, Worker
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+import app.models  # noqa: F401  # registers every table on Base.metadata
 from app.core.config import Settings
+from app.core.db import Base
 from app.worker import JOBS, enqueue
+from tests.helpers import alembic_config
 
 
 async def test_ready_when_database_and_redis_are_up(client: httpx.AsyncClient) -> None:
@@ -18,11 +22,19 @@ async def test_ready_when_database_and_redis_are_up(client: httpx.AsyncClient) -
     assert response.json() == {"status": "ok", "checks": {"database": "ok", "redis": "ok"}}
 
 
-def _alembic(url: str) -> Config:
-    config = Config("alembic.ini")
-    config.set_main_option("sqlalchemy.url", url)
-    config.attributes["configure_logger"] = False
-    return config
+HEAD = "0002"
+
+
+async def _fresh_database(url: str, name: str) -> str:
+    """Create an empty database `name` on the same server; return its URL."""
+    engine = create_async_engine(url, isolation_level="AUTOCOMMIT")
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text(f'DROP DATABASE IF EXISTS "{name}"'))
+            await conn.execute(text(f'CREATE DATABASE "{name}"'))
+    finally:
+        await engine.dispose()
+    return url.rsplit("/", 1)[0] + "/" + name
 
 
 async def _current_revision(url: str) -> str | None:
@@ -39,15 +51,29 @@ async def _current_revision(url: str) -> str | None:
 
 
 async def test_migrations_upgrade_downgrade_upgrade(integration_settings: Settings) -> None:
-    url = str(integration_settings.database_url)
-    config = _alembic(url)
+    # Its own database, so the shared test database keeps its schema.
+    url = await _fresh_database(str(integration_settings.database_url), "chautari_migrations")
+    config = alembic_config(url)
     # Alembic's env.py runs its own event loop, so call it from a worker thread.
     await asyncio.to_thread(command.upgrade, config, "head")
-    assert await _current_revision(url) == "0001"
+    assert await _current_revision(url) == HEAD
     await asyncio.to_thread(command.downgrade, config, "base")
     assert await _current_revision(url) is None
+    assert await _table_count(url) == 1  # only alembic_version is left
     await asyncio.to_thread(command.upgrade, config, "head")
-    assert await _current_revision(url) == "0001"
+    assert await _current_revision(url) == HEAD
+
+
+async def _table_count(url: str) -> int:
+    engine = create_async_engine(url)
+    try:
+        async with engine.connect() as conn:
+            count = await conn.scalar(
+                text("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
+            )
+            return int(count or 0)
+    finally:
+        await engine.dispose()
 
 
 async def _wait_for_result(queue: Queue, key: str) -> object:
@@ -77,3 +103,17 @@ async def test_worker_runs_a_job_through_redis(integration_settings: Settings) -
         with contextlib.suppress(asyncio.CancelledError):
             await task
         await queue.disconnect()
+
+
+def _schema_diff(connection: Connection) -> list[object]:
+    context = MigrationContext.configure(connection, opts={"compare_type": True})
+    return list(compare_metadata(context, Base.metadata))
+
+
+async def test_models_match_migrations(migrated: Settings) -> None:
+    engine = create_async_engine(str(migrated.database_url))
+    try:
+        async with engine.connect() as conn:
+            assert await conn.run_sync(_schema_diff) == []
+    finally:
+        await engine.dispose()

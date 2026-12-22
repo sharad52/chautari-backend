@@ -8,14 +8,26 @@ from collections.abc import AsyncIterator, Iterator
 
 import httpx
 import pytest
+from alembic import command
 from redis.asyncio import Redis
+from sqlalchemy import text
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 
+import app.models  # noqa: F401  # registers every table on Base.metadata
+from app.core.clock import SystemClock
 from app.core.config import Settings
+from app.core.db import Base, Database
+from app.core.outbox import OutboxDeps
 from app.core.redis import create_redis
 from app.main import create_app
-from tests.helpers import make_settings, random_secret, running_client
+from tests.helpers import (
+    RecordingMailer,
+    alembic_config,
+    make_settings,
+    random_secret,
+    running_client,
+)
 
 POSTGRES_IMAGE = "postgres:18.7-trixie"
 REDIS_IMAGE = "redis:8.12.2-trixie"
@@ -67,3 +79,33 @@ async def redis_client(integration_settings: Settings) -> AsyncIterator[Redis]:
 async def client(integration_settings: Settings) -> AsyncIterator[httpx.AsyncClient]:
     async with running_client(create_app(integration_settings)) as c:
         yield c
+
+
+@pytest.fixture(scope="session")
+def migrated(integration_settings: Settings) -> Settings:
+    """The test database upgraded to the latest migration, once per run."""
+    command.upgrade(alembic_config(str(integration_settings.database_url)), "head")
+    return integration_settings
+
+
+@pytest.fixture
+async def db(migrated: Settings) -> AsyncIterator[Database]:
+    """The migrated database with every table emptied before the test."""
+    database = Database.from_settings(migrated)
+    tables = ", ".join(f'"{table.name}"' for table in reversed(Base.metadata.sorted_tables))
+    async with database.engine.begin() as conn:
+        await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    try:
+        yield database
+    finally:
+        await database.dispose()
+
+
+@pytest.fixture
+def mailer() -> RecordingMailer:
+    return RecordingMailer()
+
+
+@pytest.fixture
+def outbox_deps(migrated: Settings, mailer: RecordingMailer) -> OutboxDeps:
+    return OutboxDeps(mailer=mailer, settings=migrated, clock=SystemClock())

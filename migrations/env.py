@@ -13,6 +13,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+import app.models  # noqa: F401  # registers every table on Base.metadata
 from app.core.config import get_settings
 from app.core.db import Base
 
@@ -20,7 +21,6 @@ config = context.config
 if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# Import every module's models here so autogenerate sees their tables.
 target_metadata = Base.metadata
 
 

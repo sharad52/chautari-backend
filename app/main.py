@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 import httpx
 import structlog
 from fastapi import APIRouter, FastAPI
+from saq import Queue
 
 from app.core import health
 from app.core.bff import BffGuardMiddleware
@@ -23,8 +24,10 @@ from app.core.errors import register_error_handlers
 from app.core.limits import BodySizeLimitMiddleware
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.core.outbox import close_queue
 from app.core.redis import create_redis
 from app.core.services import Services, build_services
+from app.worker import QUEUE_NAME
 
 API_PREFIX = "/api/v1"
 
@@ -45,10 +48,12 @@ def create_app(settings: Settings | None = None, *, services: Services | None = 
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.db = Database.from_settings(settings)
         app.state.redis = create_redis(settings)
+        app.state.queue = Queue.from_url(str(settings.redis_url), name=QUEUE_NAME)
         logger.info("startup", env=settings.app_env.value)
         try:
             yield
         finally:
+            await close_queue(app.state.queue)
             await app.state.redis.aclose()
             await app.state.db.dispose()
             await http_client.aclose()

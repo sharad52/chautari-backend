@@ -8,9 +8,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+from alembic.config import Config
 from fastapi import FastAPI
 
 from app.core.config import Settings
+from app.core.mail import EmailMessage
 
 # Nothing listens on port 1, so connections fail at once.
 UNREACHABLE_DATABASE_URL = "postgresql+asyncpg://chautari:unused@127.0.0.1:1/chautari"
@@ -96,6 +98,24 @@ class StaticBreachChecker:
 
     async def is_breached(self, password: str) -> bool:
         return password in self.breached
+
+
+class RecordingMailer:
+    """Keeps sent emails in memory instead of sending them."""
+
+    def __init__(self) -> None:
+        self.sent: list[EmailMessage] = []
+
+    async def send(self, message: EmailMessage) -> None:
+        self.sent.append(message)
+
+
+def alembic_config(url: str) -> Config:
+    """Alembic pointed at `url`, without reconfiguring the test run's logging."""
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", url)
+    config.attributes["configure_logger"] = False
+    return config
 
 
 @asynccontextmanager
