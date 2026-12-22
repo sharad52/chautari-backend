@@ -11,7 +11,10 @@ import pytest
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 
+from redis.asyncio import Redis
+
 from app.core.config import Settings
+from app.core.redis import create_redis
 from app.main import create_app
 from tests.helpers import make_settings, random_secret, running_client
 
@@ -48,6 +51,17 @@ def redis_url() -> Iterator[str]:
 @pytest.fixture(scope="session")
 def integration_settings(postgres_url: str, redis_url: str) -> Settings:
     return make_settings(database_url=postgres_url, redis_url=redis_url)
+
+
+@pytest.fixture
+async def redis_client(integration_settings: Settings) -> AsyncIterator[Redis]:
+    """A Redis client on an empty database."""
+    client = create_redis(integration_settings)
+    await client.flushdb()
+    try:
+        yield client
+    finally:
+        await client.aclose()
 
 
 @pytest.fixture
