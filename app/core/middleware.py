@@ -17,6 +17,12 @@ from app.core.ids import new_id
 from app.core.logging import bind_context, clear_context
 
 REQUEST_ID_HEADER = "X-Request-ID"
+# On every response (TB-10): API answers are never sniffed, framed or cached.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Cache-Control": "no-store",
+}
 # Accept a caller's ID only if it is short and plain, so it is safe in logs.
 _VALID_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
@@ -55,7 +61,10 @@ class RequestContextMiddleware:
             if message["type"] == "http.response.start":
                 response_started = True
                 status_code = message["status"]
-                MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
+                headers = MutableHeaders(scope=message)
+                headers[REQUEST_ID_HEADER] = request_id
+                for name, value in SECURITY_HEADERS.items():
+                    headers[name] = value
             await send(message)
 
         try:
@@ -65,12 +74,8 @@ class RequestContextMiddleware:
             # standard body, and keep the details out of the response.
             logger.exception("unhandled_error", path=scope.get("path"))
             if not response_started:
-                response = problem_response(
-                    server_problem(),
-                    request_id=request_id,
-                    headers={REQUEST_ID_HEADER: request_id},
-                )
-                await response(scope, receive, send)
+                response = problem_response(server_problem(), request_id=request_id)
+                await response(scope, receive, send_with_request_id)
             status_code = HTTPStatus.INTERNAL_SERVER_ERROR.value
         finally:
             logger.info(

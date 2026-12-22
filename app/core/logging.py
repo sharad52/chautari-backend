@@ -19,7 +19,7 @@ from structlog.types import EventDict, Processor, WrappedLogger
 REDACTED = "[REDACTED]"
 
 _SENSITIVE_KEY = re.compile(
-    r"pass(word|wd)?|secret|token|authori[sz]ation|cookie|api[-_]?key|credential|"
+    r"pass(word|wd)?|secret|token|bff|authori[sz]ation|cookie|api[-_]?key|credential|"
     r"private[-_]?key|session|e[-_]?mail|phone|dsn|totp|mfa[-_]?code|recovery[-_]?codes?|"
     r"card[-_]?number|cvv|cvc",
     re.IGNORECASE,
@@ -27,11 +27,13 @@ _SENSITIVE_KEY = re.compile(
 # scheme://user:password@host  ->  scheme://user:[REDACTED]@host
 _URL_CREDENTIALS = re.compile(r"(?P<prefix>[a-z][a-z0-9+.-]*://[^:/@\s]+:)[^@\s]+(?=@)", re.I)
 _BEARER = re.compile(r"(?P<prefix>\bbearer\s+)[a-z0-9._~+/=-]+", re.IGNORECASE)
+_EMAIL = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+", re.IGNORECASE)
 
 
 def _redact_string(value: str) -> str:
     value = _URL_CREDENTIALS.sub(rf"\g<prefix>{REDACTED}", value)
-    return _BEARER.sub(rf"\g<prefix>{REDACTED}", value)
+    value = _BEARER.sub(rf"\g<prefix>{REDACTED}", value)
+    return _EMAIL.sub(REDACTED, value)
 
 
 def redact(value: Any, key: str | None = None) -> Any:

@@ -41,6 +41,11 @@ def database_url_with_password(url: str, password: str) -> str:
     return f"{scheme}://{user.split(':', 1)[0]}:{password}@{host}"
 
 
+def bff_headers(settings: Settings) -> dict[str, str]:
+    """The header the Next.js server sends on every API call."""
+    return {"X-BFF-Key": settings.frontend_service_token.get_secret_value()}
+
+
 def make_settings(**overrides: Any) -> Settings:
     """Settings for tests: ignores `.env`, defaults to APP_ENV=test with valid secrets."""
     values: dict[str, Any] = {

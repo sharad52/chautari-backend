@@ -15,9 +15,11 @@ import structlog
 from fastapi import APIRouter, FastAPI
 
 from app.core import health
+from app.core.bff import BffGuardMiddleware
 from app.core.config import Settings, get_settings
 from app.core.db import Database
 from app.core.errors import register_error_handlers
+from app.core.limits import BodySizeLimitMiddleware
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.redis import create_redis
@@ -64,5 +66,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(build_api_router())
 
     # No CORS: the browser never calls this API, only the Next.js server does.
+    # Added innermost first: a request passes RequestContext, then the BFF
+    # guard, then the body limit.
+    app.add_middleware(BodySizeLimitMiddleware)
+    app.add_middleware(BffGuardMiddleware, token=settings.frontend_service_token)
     app.add_middleware(RequestContextMiddleware)
     return app

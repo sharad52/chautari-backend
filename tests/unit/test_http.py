@@ -23,7 +23,7 @@ from app.core.errors import (
 )
 from app.core.ids import is_uuid7
 from app.main import API_PREFIX, create_app
-from tests.helpers import make_settings, running_client
+from tests.helpers import bff_headers, make_settings, running_client
 
 PROBLEM_KEYS = {
     "type", "title", "status", "code", "detail", "fields",
@@ -215,9 +215,20 @@ async def test_health_ready_reports_each_failed_service(client: httpx.AsyncClien
     ]
 
 
-async def test_versioned_api_prefix_has_no_routes_yet(client: httpx.AsyncClient) -> None:
+async def test_unknown_api_path_with_bff_key_is_404() -> None:
+    settings = make_settings()
+    async with running_client(build_test_app(settings)) as client:
+        response = await client.get(f"{API_PREFIX}/anything", headers=bff_headers(settings))
     assert API_PREFIX == "/api/v1"
-    assert_problem(await client.get(f"{API_PREFIX}/anything"), 404, ErrorCode.NOT_FOUND)
+    assert_problem(response, 404, ErrorCode.NOT_FOUND)
+
+
+@pytest.mark.parametrize("path", ["/health/live", "/_test/missing", "/_test/boom"])
+async def test_security_headers_on_every_response(client: httpx.AsyncClient, path: str) -> None:
+    response = await client.get(path)
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])

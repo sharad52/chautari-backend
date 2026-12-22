@@ -30,6 +30,17 @@ def test_redacts_sensitive_keys_at_any_depth() -> None:
     assert result["safe"] == "value"
 
 
+def test_bff_key_field_redacted() -> None:
+    assert redact({"x_bff_key": "abc", "bff": "abc"}) == {"x_bff_key": REDACTED, "bff": REDACTED}
+
+
+def test_email_in_free_text_redacted() -> None:
+    result = redact("login for Asha.K+trek@Example.co.np failed")
+    assert "Asha" not in result
+    assert "Example.co.np" not in result
+    assert result == f"login for {REDACTED} failed"
+
+
 def test_redacts_credentials_inside_strings() -> None:
     url = "postgresql+asyncpg://chautari:s3cr3t@db:5432/chautari"
     assert "s3cr3t" not in redact(url)
