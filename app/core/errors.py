@@ -153,6 +153,13 @@ class AppError(Exception):
         )
 
 
+class UnauthorizedError(AppError):
+    """401. `unauthorized` by default; pass `session_expired` or `invalid_credentials`."""
+
+    status_code = HTTPStatus.UNAUTHORIZED
+    code = ErrorCode.UNAUTHORIZED
+
+
 class NotFoundError(AppError):
     status_code = HTTPStatus.NOT_FOUND
     code = ErrorCode.NOT_FOUND
