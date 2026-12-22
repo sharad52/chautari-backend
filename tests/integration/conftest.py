@@ -8,10 +8,9 @@ from collections.abc import AsyncIterator, Iterator
 
 import httpx
 import pytest
+from redis.asyncio import Redis
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
-
-from redis.asyncio import Redis
 
 from app.core.config import Settings
 from app.core.redis import create_redis
