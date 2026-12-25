@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.core.mail import EmailMessage
 from app.modules.visitors.models import Visitor
@@ -230,6 +230,16 @@ async def test_signup_rate_limit_10_per_ip_per_hour(api: Api) -> None:
         SIGNUP, json=signup_body(email="v11@example.com"), headers={"X-Client-IP": "198.51.100.7"}
     )
     assert elsewhere.status_code == 202
+
+
+async def test_signup_records_the_accepted_terms(api: Api) -> None:
+    """The server sets the time; the client only names the version (VA-12)."""
+    await signup_and_token(api)
+    async with api.db.engine.connect() as conn:
+        row = (
+            await conn.execute(text("SELECT terms_version, terms_accepted_at FROM visitors"))
+        ).one()
+    assert tuple(row) == ("2026-12", api.clock.now())
 
 
 async def test_no_email_or_token_in_logs(capsys: pytest.CaptureFixture[str], api: Api) -> None:

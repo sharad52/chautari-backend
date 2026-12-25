@@ -1,0 +1,97 @@
+"""Every /auth operation of docs/api/openapi.yaml, compared with what the app serves.
+
+The app's side comes from the running code (`create_app().openapi()`), not from the
+exported file, so it cannot be out of date.
+"""
+
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from app.main import create_app
+from tests.helpers import make_settings
+
+CONTRACT = Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.yaml"
+METHODS = {"get", "post", "put", "patch", "delete"}
+Json = dict[str, Any]
+
+
+@cache
+def contract() -> Json:
+    document: Json = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))
+    return document
+
+
+@cache
+def served() -> Json:
+    return create_app(make_settings()).openapi()
+
+
+def auth_operations(document: Json, prefix: str = "") -> dict[tuple[str, str], Json]:
+    return {
+        (method, path.removeprefix(prefix)): operation
+        for path, item in document["paths"].items()
+        if path.startswith(f"{prefix}/auth/")
+        for method, operation in item.items()
+        if method in METHODS
+    }
+
+
+def resolve(document: Json, schema: Json) -> tuple[set[str], set[str]]:
+    """The property names and the required ones, following $ref and allOf."""
+    if "$ref" in schema:
+        name = schema["$ref"].rsplit("/", 1)[1]
+        return resolve(document, document["components"]["schemas"][name])
+    properties, required = set(schema.get("properties", {})), set(schema.get("required", []))
+    for part in schema.get("allOf", []):
+        more_properties, more_required = resolve(document, part)
+        properties |= more_properties
+        required |= more_required
+    return properties, required
+
+
+def json_schema(content_holder: Json) -> Json | None:
+    schema: Json | None = (
+        content_holder.get("content", {}).get("application/json", {}).get("schema")
+    )
+    return schema
+
+
+def success(operation: Json) -> dict[str, Json]:
+    return {code: body for code, body in operation["responses"].items() if code.startswith("2")}
+
+
+OPERATIONS = auth_operations(contract())
+
+
+def test_all_13_operations_are_compared_and_nothing_else_is_served() -> None:
+    assert len(OPERATIONS) == 13
+    assert set(auth_operations(served(), "/api/v1")) == set(OPERATIONS)
+
+
+@pytest.mark.parametrize("key", OPERATIONS, ids=" ".join)
+def test_operation_matches_the_contract(key: tuple[str, str]) -> None:
+    ours, theirs = auth_operations(served(), "/api/v1")[key], OPERATIONS[key]
+
+    assert set(success(ours)) == set(success(theirs))
+
+    assert ("requestBody" in ours) == ("requestBody" in theirs)
+    if "requestBody" in theirs:
+        our_body, their_body = json_schema(ours["requestBody"]), json_schema(theirs["requestBody"])
+        assert our_body
+        assert their_body
+        assert resolve(served(), our_body) == resolve(contract(), their_body)
+
+    for code, response in success(theirs).items():
+        their_schema, our_schema = json_schema(response), json_schema(success(ours)[code])
+        if their_schema is None:
+            assert not our_schema
+            continue
+        assert our_schema
+        our_properties, _ = resolve(served(), our_schema)
+        their_properties, their_required = resolve(contract(), their_schema)
+        assert their_required
+        assert their_required <= our_properties <= their_properties

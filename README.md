@@ -4,7 +4,7 @@ API for Chautari, a Nepal trekking platform: published trekking content, visitor
 
 The web app lives in a separate repository, `chautari-frontend`.
 
-> **Status:** the scaffold is in place: settings, database, Redis, logging, errors, health checks, worker, tooling and CI. There are no business endpoints yet. The superadmin commands and demo content described below are planned, not built.
+> **Status:** visitor accounts work end to end: signup, email verification, login, refresh, logout, password reset and change, and the profile (`/api/v1/auth/*`). Superadmin login, content, bookings and payments are not built yet, nor are the superadmin commands and demo content described below.
 
 ## Stack
 
@@ -48,7 +48,7 @@ app/
   cli.py             Management commands
   worker.py          Background job entry point
   core/              Config, database, Redis, errors, logging, request IDs, health checks, IDs
-  modules/           One folder per domain: router, schemas, service, repository, models (empty so far)
+  modules/           One folder per domain: router, schemas, service, repository, models (`visitors` so far)
 migrations/          Alembic migrations
 tests/               unit/ and integration/ (integration tests use real PostgreSQL and Redis)
 docs/

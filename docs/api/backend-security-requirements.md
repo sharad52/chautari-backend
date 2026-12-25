@@ -39,16 +39,16 @@ Only the Next.js server calls the API. Browsers never do.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| TB-01 | Every endpoint except health checks and `POST /payments/webhooks/{provider}` requires the `X-BFF-Key` header. A missing or wrong key gets **401** `unauthorized` before any other work (no body parsing, no database query). | API `security: bffKey`, A§4, A§8, CLAUDE.md | To do (visitor auth) |
-| TB-02 | Compare the BFF key in constant time (`hmac.compare_digest`) against `FRONTEND_SERVICE_TOKEN`. Never log it. | CLAUDE.md | To do (visitor auth) |
+| TB-01 | Every endpoint except health checks and `POST /payments/webhooks/{provider}` requires the `X-BFF-Key` header. A missing or wrong key gets **401** `unauthorized` before any other work (no body parsing, no database query). | API `security: bffKey`, A§4, A§8, CLAUDE.md | **Done** (test) |
+| TB-02 | Compare the BFF key in constant time (`hmac.compare_digest`) against `FRONTEND_SERVICE_TOKEN`. Never log it. | CLAUDE.md | **Done** (test) |
 | TB-03 | `FRONTEND_SERVICE_TOKEN` must be set, not a placeholder, and at least 32 characters outside development, or the process refuses to start. | CLAUDE.md | **Done** (`app/core/config.py`) |
 | TB-04 | CORS stays off: no `Access-Control-*` headers on any response. | API `info.description`, A§4 | **Done** (test: no CORS) |
-| TB-05 | Read the client IP from `X-Client-IP` **only** when the request carries a valid BFF key. Otherwise use the socket peer address. Ignore `X-Forwarded-For` and `Forwarded`; uvicorn runs with `proxy_headers=False`. | A§4, CLAUDE.md | Partial: proxy headers are off; `X-Client-IP` handling is to do (visitor auth) |
-| TB-06 | Validate `X-Client-IP` as one IPv4 or IPv6 address. A malformed value is treated as absent (use the peer address) and logged as a warning, without its value. | A§4 (implied by "uses it for rate limits") | To do (visitor auth) |
-| TB-07 | Each endpoint declares its access level: `public`, `visitor`, `superadmin` or `webhook` (health is `public` without the BFF key). A test walks every route and fails if one has no declaration, or if its declaration does not match its contract `security` entry. | CLAUDE.md | To do (visitor auth) |
+| TB-05 | Read the client IP from `X-Client-IP` **only** when the request carries a valid BFF key. Otherwise use the socket peer address. Ignore `X-Forwarded-For` and `Forwarded`; uvicorn runs with `proxy_headers=False`. | A§4, CLAUDE.md | **Done** (test) |
+| TB-06 | Validate `X-Client-IP` as one IPv4 or IPv6 address. A malformed value is treated as absent (use the peer address) and logged as a warning, without its value. | A§4 (implied by "uses it for rate limits") | **Done** (test) |
+| TB-07 | Each endpoint declares its access level: `public`, `visitor`, `superadmin` or `webhook` (health is `public` without the BFF key). A test walks every route and fails if one has no declaration, or if its declaration does not match its contract `security` entry. | CLAUDE.md | **Done** (test) |
 | TB-08 | Health endpoints (`/health/live`, `/health/ready`) sit outside `/api/v1`, need no BFF key, and return no version, host, dependency URL or error text. | CLAUDE.md | **Done** |
 | TB-09 | API docs (`/docs`, `/redoc`, `/openapi.json`) are off in production. | CLAUDE.md | **Done** |
-| TB-10 | Every API response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Cache-Control: no-store`. Problem responses included. | A§10 (clickjacking row), A§7 Media | To do (visitor auth) |
+| TB-10 | Every API response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Cache-Control: no-store`. Problem responses included. | A§10 (clickjacking row), A§7 Media | **Done** (test) |
 | TB-11 | The API is served only over TLS in production. The `servers` URL in the contract is a placeholder; the real host is never published. | API `servers` | To do (deployment) |
 
 **Tests:** a request to each route without the key gets 401 (TB-01). A
@@ -61,17 +61,17 @@ Visitor and superadmin sessions share no table, token format or dependency.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| SS-01 | Visitor and admin sessions live in separate tables, with separate token prefixes and separate FastAPI dependencies. No code path accepts either kind. | A§5, CLAUDE.md | To do (visitor auth, admin login) |
-| SS-02 | Tokens are opaque random values (at least 256 bits from `secrets`), 32–512 characters, never JWTs. The response carries the raw token; the database stores only its SHA-256 hash. Look up by hash. | API `TokenPair`, A§5, A§10, CLAUDE.md | To do |
-| SS-03 | Lifetimes: visitor access 15 min; visitor session 30 days sliding, 90 days absolute. Admin access 5 min; admin session 15 min idle, 8 h absolute. The server enforces them on every request; client timers are a convenience. | A§5 | To do |
+| SS-01 | Visitor and admin sessions live in separate tables, with separate token prefixes and separate FastAPI dependencies. No code path accepts either kind. | A§5, CLAUDE.md | Partial: visitor side done (tests); admin side is to do (admin login) |
+| SS-02 | Tokens are opaque random values (at least 256 bits from `secrets`), 32–512 characters, never JWTs. The response carries the raw token; the database stores only its SHA-256 hash. Look up by hash. | API `TokenPair`, A§5, A§10, CLAUDE.md | Partial: visitor side done (tests); admin side is to do (admin login) |
+| SS-03 | Lifetimes: visitor access 15 min; visitor session 30 days sliding, 90 days absolute. Admin access 5 min; admin session 15 min idle, 8 h absolute. The server enforces them on every request; client timers are a convenience. | A§5 | Partial: visitor side done (tests); admin side is to do (admin login) |
 | SS-04 | `GET /admin/auth/me` returns `idleExpiresAt`, `absoluteExpiresAt` and `reauthUntil` so the client can warn. Calling `/admin/auth/me` itself counts as activity. | API `AdminMe`, A§5 | To do (admin login) |
-| SS-05 | Refresh tokens rotate on every use. Reusing an old refresh token revokes the whole family, except within 30 s of rotation, when the previous token returns the same new pair (two tabs). | API `POST /auth/refresh`, `POST /admin/auth/refresh`, A§5 | To do |
+| SS-05 | Refresh tokens rotate on every use. Reusing an old refresh token revokes the whole family, except within 30 s of rotation, when the previous token returns the same new pair (two tabs). | API `POST /auth/refresh`, `POST /admin/auth/refresh`, A§5 | Partial: visitor side done (tests); admin side is to do (admin login) |
 | SS-06 | Admin refresh fails after 15 min idle or 8 h in total with **401** `session_expired`. | API `POST /admin/auth/refresh` | To do (admin login) |
 | SS-07 | Every `/api/v1/admin/*` endpoint except the login, MFA and refresh steps needs an access token with audience `admin` and role `superadmin`. A visitor token gets **403** `forbidden`; no token or an unknown token gets **401** `unauthorized`. | API `adminBearer`, A§5 | To do (admin login) |
-| SS-08 | A visitor token is valid only on endpoints marked `visitorBearer`. An admin token on a visitor endpoint gets **403** `forbidden`, decided on its prefix alone. | A§5 (separate audiences), F§6 | To do |
-| SS-09 | Logout revokes the session family (`POST /auth/logout`, `/admin/auth/logout`). `POST /auth/logout-all` revokes every visitor session. `DELETE /admin/auth/sessions/{id}` revokes one admin session; another admin's session id gets 404. | API | To do |
-| SS-10 | Changing a password revokes every **other** session of that account; resetting a password revokes **all** of them. Disabling a visitor or an admin revokes all of theirs. | API `/auth/change-password`, `/auth/reset-password`, `/admin/auth/password`, `/admin/visitors/{id}/disable`, A§5 | To do |
-| SS-11 | Sessions are stored in PostgreSQL, so losing Redis does not sign anyone out or lose a revocation. | CLAUDE.md | To do |
+| SS-08 | A visitor token is valid only on endpoints marked `visitorBearer`. An admin token on a visitor endpoint gets **403** `forbidden`, decided on its prefix alone. | A§5 (separate audiences), F§6 | **Done** (test) |
+| SS-09 | Logout revokes the session family (`POST /auth/logout`, `/admin/auth/logout`). `POST /auth/logout-all` revokes every visitor session. `DELETE /admin/auth/sessions/{id}` revokes one admin session; another admin's session id gets 404. | API | Partial: visitor side done (tests); admin side is to do (admin login) |
+| SS-10 | Changing a password revokes every **other** session of that account; resetting a password revokes **all** of them. Disabling a visitor or an admin revokes all of theirs. | API `/auth/change-password`, `/auth/reset-password`, `/admin/auth/password`, `/admin/visitors/{id}/disable`, A§5 | Partial: visitor password change and reset done (tests); disabling and the admin side are to do |
+| SS-11 | Sessions are stored in PostgreSQL, so losing Redis does not sign anyone out or lose a revocation. | CLAUDE.md | Partial: visitor side done (tests); admin side is to do (admin login) |
 | SS-12 | `GET /admin/auth/sessions` shows `ipPrefix` and a `userAgent` of at most 200 characters, never the full IP. | API `SessionInfo` | To do (admin login) |
 
 **Tests:** a visitor token on every admin route gets 403 (SS-07). A refresh
@@ -83,18 +83,18 @@ injected clock (SS-03).
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| VA-01 | Passwords are 12–128 characters, any characters, with paste allowed. Reject passwords found in a breached-password list with **422** `validation`. Hash with Argon2id, off the event loop. | API `Password`, A§7 Visitor, CLAUDE.md | To do (visitor auth) |
-| VA-02 | Emails are stored lowercase and unique, at most 254 characters. | A§7 Visitor | To do |
-| VA-03 | `POST /auth/signup`, `/auth/resend-verification` and `/auth/forgot-password` always return **202** with the same empty body, whether or not the account exists. Signup with a known email sends a "you already have an account" email instead. | API, A§10 | To do |
-| VA-04 | `POST /auth/login` returns **401** `invalid_credentials` for an unknown email, a wrong password, an unverified account and a disabled account alike. Status, body and timing are the same: an unknown email still runs Argon2id against a dummy hash. | API `POST /auth/login`, A§10, CLAUDE.md | To do |
-| VA-05 | Emails are sent through the outbox after commit, so the response time of signup and forgot-password does not depend on whether an email is sent. | A§10 (same timing), CLAUDE.md (outbox) | To do |
-| VA-06 | An email must be verified before login. Verification and reset tokens are single use, expire (verification 24 h, reset 30 min; a newer token invalidates older ones, §15 D2), and are stored only as hashes. A used, expired or unknown token gets **401** `unauthorized`. | API `/auth/verify-email`, `/auth/reset-password`, A§7, CLAUDE.md | To do |
-| VA-07 | Email links put the token in the URL fragment (`#token=`). The backend never logs these tokens or a URL that contains one. | A§10 | To do |
-| VA-08 | `POST /auth/verify-email` signs the visitor in (returns a `VisitorSession`). | API | To do |
-| VA-09 | `DELETE /auth/me` requires the current password. It anonymises the visitor, revokes all their sessions and keeps their bookings for accounting. | API, A§14 Q10 | To do |
-| VA-10 | `PATCH /auth/me` cannot change email, status, verification dates or terms fields. Unknown fields get 422. | API `VisitorProfileUpdate`, CLAUDE.md | To do |
-| VA-11 | Visitors get a login email from a new device (new user agent family or IP prefix). | A§10, A§14 Q5 | To do |
-| VA-12 | `termsAcceptedAt` and `termsVersion` are set by the server at signup from `acceptTerms: true` and the submitted version. | API `SignupRequest`, A§7 | To do |
+| VA-01 | Passwords are 12–128 characters, any characters, with paste allowed. Reject passwords found in a breached-password list with **422** `validation`. Hash with Argon2id, off the event loop. | API `Password`, A§7 Visitor, CLAUDE.md | **Done** (test) |
+| VA-02 | Emails are stored lowercase and unique, at most 254 characters. | A§7 Visitor | **Done** (test) |
+| VA-03 | `POST /auth/signup`, `/auth/resend-verification` and `/auth/forgot-password` always return **202** with the same empty body, whether or not the account exists. Signup with a known email sends a "you already have an account" email instead. | API, A§10 | **Done** (test) |
+| VA-04 | `POST /auth/login` returns **401** `invalid_credentials` for an unknown email, a wrong password, an unverified account and a disabled account alike. Status, body and timing are the same: an unknown email still runs Argon2id against a dummy hash. | API `POST /auth/login`, A§10, CLAUDE.md | **Done** (test) |
+| VA-05 | Emails are sent through the outbox after commit, so the response time of signup and forgot-password does not depend on whether an email is sent. | A§10 (same timing), CLAUDE.md (outbox) | **Done** (test) |
+| VA-06 | An email must be verified before login. Verification and reset tokens are single use, expire (verification 24 h, reset 30 min; a newer token invalidates older ones, §15 D2), and are stored only as hashes. A used, expired or unknown token gets **401** `unauthorized`. | API `/auth/verify-email`, `/auth/reset-password`, A§7, CLAUDE.md | **Done** (test) |
+| VA-07 | Email links put the token in the URL fragment (`#token=`). The backend never logs these tokens or a URL that contains one. | A§10 | **Done** (test) |
+| VA-08 | `POST /auth/verify-email` signs the visitor in (returns a `VisitorSession`). | API | **Done** (test) |
+| VA-09 | `DELETE /auth/me` requires the current password. It anonymises the visitor, revokes all their sessions and keeps their bookings for accounting. | API, A§14 Q10 | **Done** (test) |
+| VA-10 | `PATCH /auth/me` cannot change email, status, verification dates or terms fields. Unknown fields get 422. | API `VisitorProfileUpdate`, CLAUDE.md | **Done** (test) |
+| VA-11 | Visitors get a login email from a new device (new user agent family or IP prefix). | A§10, A§14 Q5 | **Done** (test) |
+| VA-12 | `termsAcceptedAt` and `termsVersion` are set by the server at signup from `acceptTerms: true` and the submitted version. | API `SignupRequest`, A§7 | **Done** (test) |
 
 ## 4. Superadmin access
 
@@ -121,21 +121,21 @@ not in the sources; they were decided in §15 D1.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| RL-01 | Limits apply per account and per client IP, and per network (/24, /48) for login and signup. | A§10 | To do |
-| RL-02 | Progressive delays key on account **and** IP together, so an attacker elsewhere cannot lock the owner out. There is no hard account lockout. | A§10 | To do |
+| RL-01 | Limits apply per account and per client IP, and per network (/24, /48) for login and signup. | A§10 | Partial: visitor limits done (tests), but signup has no per-network limit, because D1 sets no number for it; admin is to do |
+| RL-02 | Progressive delays key on account **and** IP together, so an attacker elsewhere cannot lock the owner out. There is no hard account lockout. | A§10 | Partial: visitor side done (tests); admin side is to do (admin login) |
 | RL-03 | A **429** carries `Retry-After` (whole seconds, at least 1) and `retryAfter` in the body with the same value. | API `RateLimited`, `Problem` | **Done** (`RateLimitedError`, test) |
-| RL-04 | Counters are atomic (one Redis script or transaction per check), so parallel requests cannot pass the limit. | Your visitor auth request | To do |
+| RL-04 | Counters are atomic (one Redis script or transaction per check), so parallel requests cannot pass the limit. | Your visitor auth request | **Done** (test) |
 | RL-05 | When patterns look automated, the backend answers **401** with `captchaRequired: true` and from then on needs a valid `captchaToken`. The provider is chosen with the frontend; until then the backend never sets `captchaRequired` (§15 D4). | API `Problem.captchaRequired`, `LoginRequest.captchaToken`, A§10 | To do |
-| RL-06 | Endpoints with a 429 in the contract: all of `/auth/*` except `logout`, `logout-all` and `GET`/`PATCH /auth/me`; all of `/admin/auth/*` up to `password`; `POST /bookings/quote`, `POST /bookings`, `POST /payments`, `POST /payments/{id}/return`; `POST /admin/media`. | API | To do |
-| RL-07 | Visitor limits fail open when Redis is down (log and alert); admin limits fail closed (SA-11). | Your architecture request, CLAUDE.md (Redis is not the source of truth) | To do |
+| RL-06 | Endpoints with a 429 in the contract: all of `/auth/*` except `logout`, `logout-all` and `GET`/`PATCH /auth/me`; all of `/admin/auth/*` up to `password`; `POST /bookings/quote`, `POST /bookings`, `POST /payments`, `POST /payments/{id}/return`; `POST /admin/media`. | API | Partial: `/auth/*` done; the rest is to do with its module |
+| RL-07 | Visitor limits fail open when Redis is down (log and alert); admin limits fail closed (SA-11). | Your architecture request, CLAUDE.md (Redis is not the source of truth) | Partial: visitor limits fail open (test); the fail-closed mode is built and tested, and admin login will use it |
 
 ## 6. Access control and input
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
 | AC-01 | A visitor reaches only their own bookings and payments. Another visitor's booking number gets **404** `not_found`, the same as an unknown one. | API `GET /bookings/{bookingNumber}`, A§10, CLAUDE.md | To do (booking) |
-| AC-02 | `visitorId`, owner ids, prices, totals, roles and statuses come from the session and the database, never from the request body. | A§7 Booking, CLAUDE.md | To do |
-| AC-03 | Every request body uses its own request schema, separate from the response schema, and rejects unknown fields with **422** `validation` (`extra_forbidden`). This applies to all bodies, not only the four the contract marks `additionalProperties: false`. | CLAUDE.md, API | Partial: the error format is done (test); per-schema use is to do |
+| AC-02 | `visitorId`, owner ids, prices, totals, roles and statuses come from the session and the database, never from the request body. | A§7 Booking, CLAUDE.md | Partial: visitor auth done (test); booking and payment are to do |
+| AC-03 | Every request body uses its own request schema, separate from the response schema, and rejects unknown fields with **422** `validation` (`extra_forbidden`). This applies to all bodies, not only the four the contract marks `additionalProperties: false`. | CLAUDE.md, API | Partial: `/auth/*` done (test); the rest is to do with its module |
 | AC-04 | Validation errors list `fields` with `path`, `code` and `message`, and never echo the submitted value. | API `FieldError` | **Done** (test) |
 | AC-05 | Public endpoints (`/public/*`) return `published` content only. Draft and archived items get **404**. | API `info.description`, A§7 | To do (public pages) |
 | AC-06 | Public guide responses never contain `licenceNumber` or `contact`; the public response schema does not have those fields. | A§7 Guide | To do (modules) |
@@ -143,7 +143,7 @@ not in the sources; they were decided in §15 D1.
 | AC-08 | Pagination is capped at `pageSize` 100; `q` is 1–100 characters; `sort` accepts only the values listed for that endpoint, otherwise **422**. | API parameters | To do |
 | AC-09 | Parameterised queries only, through SQLAlchemy. No SQL built from strings, including `sort` and `q`. | CLAUDE.md | To do (each repository) |
 | AC-10 | Path ids are UUIDs and booking numbers match `^HST-[A-HJ-NP-Z2-9]{6}$`; anything else gets 422 (or 404 for a well-formed id that does not exist). | API parameters | To do |
-| AC-11 | A JSON request body is limited in size; larger bodies get **413** `payload_too_large` (1 MB, enforced while reading the body, §15 D7). | API `payload_too_large` code | To do |
+| AC-11 | A JSON request body is limited in size; larger bodies get **413** `payload_too_large` (1 MB, enforced while reading the body, §15 D7). | API `payload_too_large` code | **Done** (test) |
 
 ## 7. Content integrity
 
@@ -240,12 +240,12 @@ not in the sources; they were decided in §15 D1.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| DS-01 | Only hashes of session, refresh, pending-MFA, verification, reset and recovery tokens are stored. Compare secrets in constant time. | CLAUDE.md | To do |
-| DS-02 | Business rules are enforced by database constraints too: unique emails and slugs, booking status values, non-negative seats, money as integer minor units with a currency. | CLAUDE.md, A§7 | To do (data model) |
+| DS-01 | Only hashes of session, refresh, pending-MFA, verification, reset and recovery tokens are stored. Compare secrets in constant time. | CLAUDE.md | Partial: visitor tokens done (test); admin tokens and recovery codes are to do |
+| DS-02 | Business rules are enforced by database constraints too: unique emails and slugs, booking status values, non-negative seats, money as integer minor units with a currency. | CLAUDE.md, A§7 | Partial: visitor tables done (test); the rest is to do with its module |
 | DS-03 | No real secret in code, tests, fixtures or commits. Gitleaks scans the tree and history in CI and pre-commit. | CLAUDE.md | **Done** (`make secrets`, CI) |
 | DS-04 | Dependencies are audited in CI (`pip-audit --strict`); CI actions are pinned by commit SHA. | CLAUDE.md | **Done** |
 | DS-05 | The API and worker run as a non-root user with a read-only filesystem and no Linux capabilities. | CLAUDE.md | **Done** (Dockerfile, compose) |
-| DS-06 | Jobs carry ids, not personal data, and are enqueued only after commit, through the outbox. | CLAUDE.md | To do (data model) |
+| DS-06 | Jobs carry ids, not personal data, and are enqueued only after commit, through the outbox. | CLAUDE.md | **Done** (test). Forgot-password and resend messages hold the email in PostgreSQL, never in Redis, until they are handled |
 
 ## 14. Required negative tests
 

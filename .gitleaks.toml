@@ -11,3 +11,10 @@ paths = [
   '''(^|/)uv\.lock$''',
 ]
 # .env is deliberately not allowlisted: if it is ever staged by force, the hook must see it.
+
+[[rules]]
+id = "chautari-token"
+description = "A session, verification, reset or pending-MFA token of this API"
+# Not a capturing group: gitleaks would take "aa" as the whole secret and ignore it.
+regex = '''hst_(?:va|vr|ve|vp|aa|ar|am)_[A-Za-z0-9_-]{43}'''
+keywords = ["hst_"]
