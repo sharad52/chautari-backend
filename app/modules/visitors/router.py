@@ -13,6 +13,8 @@ from app.modules.visitors.schemas import (
     ChangePasswordIn,
     EmailIn,
     LoginIn,
+    PasswordConfirmIn,
+    ProfileUpdateIn,
     RefreshIn,
     ResetPasswordIn,
     SignupIn,
@@ -119,4 +121,24 @@ async def change_password(
     body: ChangePasswordIn, current: CurrentVisitorDep, service: AuthServiceDep
 ) -> Response:
     await service.change_password(current, body.current_password, body.new_password)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/me")
+async def get_me(current: CurrentVisitorDep) -> VisitorOut:
+    return VisitorOut.model_validate(current.visitor)
+
+
+@router.patch("/me")
+async def update_me(
+    body: ProfileUpdateIn, current: CurrentVisitorDep, service: AuthServiceDep
+) -> VisitorOut:
+    return VisitorOut.model_validate(await service.update_me(current, body))
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_me(
+    body: PasswordConfirmIn, current: CurrentVisitorDep, service: AuthServiceDep
+) -> Response:
+    await service.delete_me(current, body.password)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

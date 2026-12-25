@@ -99,6 +99,18 @@ async def test_handler_failure_keeps_message_pending_and_counts_attempt(
     assert message.last_error == "RuntimeError"
 
 
+async def test_payload_is_cleared_once_handled_and_kept_after_a_failure(
+    db: Database, outbox_deps: OutboxDeps
+) -> None:
+    """Payloads may hold an email address: keep it only while it is still needed."""
+    handled = await _add(db, "test.record", {"email": "asha@example.com"})
+    failed = await _add(db, "test.fail", {"email": "bina@example.com"})
+    await drain_outbox(db, outbox_deps)
+    assert calls == [{"email": "asha@example.com"}]
+    assert (await _message(db, handled)).payload == {}
+    assert (await _message(db, failed)).payload == {"email": "bina@example.com"}
+
+
 async def test_message_given_up_after_max_attempts(db: Database, outbox_deps: OutboxDeps) -> None:
     message_id = await _add(db, "test.fail", {})
     for _ in range(MAX_ATTEMPTS + 2):

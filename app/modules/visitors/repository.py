@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import exists, select, update
+from sqlalchemy import delete, exists, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,8 +35,11 @@ class VisitorRepository:
         result: UUID | None = await self.session.scalar(statement)
         return result
 
-    async def by_email(self, email: str) -> Visitor | None:
-        return await self.session.scalar(select(Visitor).where(Visitor.email == email))
+    async def by_email(self, email: str, *, for_update: bool = False) -> Visitor | None:
+        statement = select(Visitor).where(Visitor.email == email)
+        if for_update:
+            statement = statement.with_for_update().execution_options(populate_existing=True)
+        return await self.session.scalar(statement)
 
     async def by_id(self, visitor_id: UUID, *, for_update: bool = False) -> Visitor | None:
         """With `for_update`, locks the row and re-reads it, even if it was loaded before."""
@@ -44,6 +47,26 @@ class VisitorRepository:
         if for_update:
             statement = statement.with_for_update().execution_options(populate_existing=True)
         return await self.session.scalar(statement)
+
+    async def anonymise(self, visitor_id: UUID, now: datetime) -> None:
+        """Remove the personal details and keep the row, which bookings refer to. The
+        email is freed, so the person can sign up again."""
+        await self.session.execute(
+            delete(VisitorActionToken).where(VisitorActionToken.visitor_id == visitor_id)
+        )
+        await self.session.execute(
+            update(Visitor)
+            .where(Visitor.id == visitor_id)
+            .values(
+                email=f"deleted-{visitor_id}@deleted.invalid",
+                full_name="Deleted visitor",
+                phone=None,
+                password_hash=None,
+                status="disabled",
+                deleted_at=now,
+                updated_at=now,
+            )
+        )
 
     # Sessions and their tokens
 

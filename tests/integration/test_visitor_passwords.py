@@ -1,10 +1,12 @@
 """Forgot, reset and change password through the HTTP API (VA-03, VA-06, VA-07, SS-10)."""
 
 import asyncio
+from uuid import UUID
 
 import httpx
 import pytest
 
+from app.modules.visitors.repository import VisitorRepository
 from tests.integration.conftest import VISITOR_PASSWORD, Api, VerifiedVisitor
 
 LOGIN = "/api/v1/auth/login"
@@ -122,6 +124,24 @@ async def test_two_simultaneous_resets_with_one_link_give_one_success(api: Api) 
     token = await reset_token(api)
     results = await asyncio.gather(reset(api, token), reset(api, token))
     assert sorted(r.status_code for r in results) == [204, 401]
+
+
+async def test_sending_a_reset_email_cannot_deadlock_with_a_reset(
+    api: Api, verified_visitor: VerifiedVisitor
+) -> None:
+    """The worker locks the visitor before their tokens, as every request does."""
+    await reset_token(api)
+    assert (await forgot(api)).status_code == 202
+    async with api.db.sessionmaker() as session:
+        repo = VisitorRepository(session)
+        visitor_id = UUID(verified_visitor.id)
+        await repo.by_id(visitor_id, for_update=True)
+        sending = asyncio.create_task(api.deliver())
+        await asyncio.sleep(0.3)
+        assert not sending.done()
+        await repo.supersede_action_tokens(visitor_id, "reset_password", api.clock.now())
+        await session.commit()
+    assert len(await sending) == 1
 
 
 async def test_login_overlapping_a_reset_leaves_no_session(

@@ -9,7 +9,14 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from email_validator import EmailNotValidError, validate_email
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
 from pydantic.alias_generators import to_camel
 
 EMAIL_MAX = 254
@@ -38,7 +45,7 @@ Email = Annotated[
 NewPassword = Annotated[str, Field(min_length=12, max_length=128)]
 GivenPassword = Annotated[str, Field(min_length=1, max_length=128)]
 Token = Annotated[str, Field(min_length=32, max_length=512)]
-FullName = Annotated[str, Field(min_length=2, max_length=80)]
+FullName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
 Phone = Annotated[str, Field(pattern=r"^\+[1-9]\d{6,14}$")]
 Country = Annotated[str, Field(pattern=r"^[A-Z]{2}$")]
 Captcha = Annotated[str | None, Field(default=None, max_length=2048)]

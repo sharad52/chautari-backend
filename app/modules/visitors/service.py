@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.bff import RequestMeta
 from app.core.config import Settings
 from app.core.errors import ErrorCode, FieldError, UnauthorizedError, ValidationFailedError
-from app.core.outbox import add_outbox_message, kick_relay
+from app.core.outbox import add_outbox_message, delete_outbox_messages, kick_relay
 from app.core.ratelimit import RateLimiter
 from app.core.security import TokenPrefix, hash_token, ip_prefix
 from app.core.services import Services
@@ -32,7 +32,7 @@ from app.modules.visitors.limits import (
 )
 from app.modules.visitors.models import Visitor
 from app.modules.visitors.repository import VisitorRepository
-from app.modules.visitors.schemas import SignupIn
+from app.modules.visitors.schemas import ProfileUpdateIn, SignupIn
 from app.modules.visitors.sessions import CurrentVisitor, IssuedTokens, SessionService, is_active
 
 BREACHED_MESSAGE = "This password has appeared in a data breach. Choose a different one."
@@ -256,3 +256,25 @@ class VisitorAuthService:
         await self._set_password(visitor, password_hash)
         await self.sessions.revoke_all(visitor.id, "password_change", keep=current.session_id)
         await self._commit_and_kick()
+
+    async def update_me(self, current: CurrentVisitor, data: ProfileUpdateIn) -> Visitor:
+        # Locked and checked again, so an update cannot refill an account being deleted.
+        visitor = await self.repo.by_id(current.visitor.id, for_update=True)
+        if visitor is None or not is_active(visitor):
+            raise UnauthorizedError(code=ErrorCode.SESSION_EXPIRED)
+        visitor.full_name = data.full_name
+        visitor.phone = data.phone
+        visitor.country = data.country
+        visitor.updated_at = self.services.clock.now()
+        await self.session.commit()
+        return visitor
+
+    async def delete_me(self, current: CurrentVisitor, password: str) -> None:
+        """Anonymise the visitor and sign them out everywhere (VA-09)."""
+        await self._confirm_password(current.visitor, password)
+        # Messages before the visitor: the worker locks them in that order.
+        await delete_outbox_messages(self.session, {"email": current.visitor.email})
+        visitor = await self._lock_unchanged(current.visitor)
+        await self.sessions.revoke_all(visitor.id, "account_deleted")
+        await self.repo.anonymise(visitor.id, self.services.clock.now())
+        await self.session.commit()

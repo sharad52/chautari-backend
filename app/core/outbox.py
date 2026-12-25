@@ -28,6 +28,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    delete,
     func,
     select,
     text,
@@ -103,6 +104,12 @@ async def add_outbox_message(session: AsyncSession, kind: str, payload: dict[str
     return message.id
 
 
+async def delete_outbox_messages(session: AsyncSession, payload: dict[str, str]) -> None:
+    """Delete messages whose payload holds these values, waiting for any being handled.
+    Call it before locking rows a handler uses: the handler locks its message first."""
+    await session.execute(delete(OutboxMessage).where(OutboxMessage.payload.contains(payload)))
+
+
 async def _pending_ids(session: AsyncSession, limit: int) -> list[UUID]:
     rows = await session.scalars(
         select(OutboxMessage.id)
@@ -143,6 +150,7 @@ async def process_message(db: Database, deps: OutboxDeps, message_id: UUID) -> b
             context = OutboxContext(session, deps.mailer, deps.settings, deps.clock)
             await handler(context, dict(message.payload))
             message.processed_at = deps.clock.now()
+            message.payload = {}  # it may hold an email address, no longer needed
             await session.commit()
         except Exception as exc:
             await session.rollback()

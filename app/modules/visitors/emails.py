@@ -2,7 +2,8 @@
 
 Tokens are made here, in the worker, so a raw token exists only in the email.
 Each handler re-reads the visitor and sends nothing if the email no longer
-applies (verified already, disabled, deleted).
+applies (verified already, disabled, deleted). Handlers that make a token lock
+the visitor first, the order every request uses, so they cannot deadlock.
 """
 
 from datetime import timedelta
@@ -60,14 +61,14 @@ async def _send_verification(ctx: OutboxContext, repo: VisitorRepository, visito
 
 async def verify_email(ctx: OutboxContext, payload: dict[str, str]) -> None:
     repo = VisitorRepository(ctx.session)
-    visitor = await repo.by_id(UUID(payload["visitor_id"]))
+    visitor = await repo.by_id(UUID(payload["visitor_id"]), for_update=True)
     if visitor is not None:
         await _send_verification(ctx, repo, visitor)
 
 
 async def resend_verification(ctx: OutboxContext, payload: dict[str, str]) -> None:
     repo = VisitorRepository(ctx.session)
-    visitor = await repo.by_email(payload["email"])
+    visitor = await repo.by_email(payload["email"], for_update=True)
     if visitor is not None:
         await _send_verification(ctx, repo, visitor)
 
@@ -121,7 +122,7 @@ async def new_device(ctx: OutboxContext, payload: dict[str, str]) -> None:
 
 async def forgot_password(ctx: OutboxContext, payload: dict[str, str]) -> None:
     repo = VisitorRepository(ctx.session)
-    visitor = await repo.by_email(payload["email"])
+    visitor = await repo.by_email(payload["email"], for_update=True)
     if visitor is None or not _active(visitor):
         return
     now = ctx.clock.now()
