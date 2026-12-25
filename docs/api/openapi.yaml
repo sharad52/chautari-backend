@@ -124,9 +124,8 @@ paths:
   /auth/logout:
     post:
       tags: [Visitor auth]
-      summary: Revoke this session family.
+      summary: End the session this refresh token belongs to. Needs no access token, so it also works after that has expired.
       operationId: logout
-      security: [{ bffKey: [], visitorBearer: [] }]
       requestBody:
         required: true
         content:
@@ -144,6 +143,7 @@ paths:
       responses:
         '204': { description: Logged out everywhere. }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /auth/forgot-password:
     post:
       tags: [Visitor auth]
@@ -186,6 +186,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Visitor' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     patch:
       tags: [Visitor auth]
       summary: Update the visitor's profile.
@@ -203,6 +204,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Visitor' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
     delete:
@@ -218,6 +220,7 @@ paths:
       responses:
         '204': { description: Deleted. }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /auth/change-password:
@@ -234,6 +237,7 @@ paths:
       responses:
         '204': { description: Changed. }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
 
@@ -336,9 +340,8 @@ paths:
   /admin/auth/logout:
     post:
       tags: [Admin auth]
-      summary: Revoke this admin session.
+      summary: End the session this refresh token belongs to. Needs no access token, so it also works after that has expired.
       operationId: adminLogout
-      security: [{ bffKey: [], adminBearer: [] }]
       requestBody:
         required: true
         content:

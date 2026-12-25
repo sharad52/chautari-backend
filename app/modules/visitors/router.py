@@ -86,9 +86,9 @@ async def refresh(body: RefreshIn, meta: RequestMetaDep, service: AuthServiceDep
     )
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(body: RefreshIn, current: CurrentVisitorDep, service: AuthServiceDep) -> Response:
-    await service.logout(current, body.refresh_token)
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, dependencies=PUBLIC)
+async def logout(body: RefreshIn, service: AuthServiceDep) -> Response:
+    await service.logout(body.refresh_token)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

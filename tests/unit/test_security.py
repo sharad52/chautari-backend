@@ -28,7 +28,7 @@ def test_new_tokens_differ() -> None:
 
 
 def test_prefixes_are_the_agreed_ones() -> None:
-    assert {p.value for p in TokenPrefix} == {"hst_va_", "hst_vr_", "hst_ve_", "hst_vp_"}
+    assert {p.value for p in TokenPrefix} == {"hst_aa_", "hst_va_", "hst_vr_", "hst_ve_", "hst_vp_"}
 
 
 def test_hash_token_is_32_bytes_and_stable() -> None:

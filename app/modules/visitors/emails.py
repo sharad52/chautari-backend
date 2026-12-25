@@ -108,8 +108,9 @@ async def new_device(ctx: OutboxContext, payload: dict[str, str]) -> None:
                 f"When: {when}\n"
                 f"Browser: {session.user_agent or 'unknown'}\n"
                 f"Network: {session.ip_prefix}\n\n"
-                "If this was you, there is nothing to do. If not, change your password "
-                f"now and sign out everywhere: {ctx.settings.frontend_url}/account/security\n"
+                "If this was you, there is nothing to do. If not, reset your password "
+                "now, which also signs out every device: "
+                f"{ctx.settings.frontend_url}/forgot-password\n"
             ),
         )
     )

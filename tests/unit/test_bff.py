@@ -81,7 +81,7 @@ async def test_webhook_prefix_is_exempt(client: httpx.AsyncClient) -> None:
 async def test_client_ip_header_trusted_with_key(
     client: httpx.AsyncClient, settings: Settings
 ) -> None:
-    headers = {**bff_headers(settings), "X-Client-IP": "203.0.113.9", "User-Agent": "UA/1"}
+    headers = {**bff_headers(settings), "X-Client-IP": "203.0.113.9", "X-Client-User-Agent": "UA/1"}
     body = (await client.get("/api/v1/_probe", headers=headers)).json()
     assert body == {"ip": "203.0.113.9", "ua": "UA/1"}
 
@@ -94,12 +94,26 @@ async def test_malformed_client_ip_falls_back_to_peer(
     assert body["ip"] == "127.0.0.1"
 
 
-async def test_user_agent_cut_to_200_characters(
-    client: httpx.AsyncClient, settings: Settings
+@pytest.mark.parametrize(
+    ("headers", "expected"),
+    [
+        ({"X-Client-User-Agent": "x" * 500}, "x" * 200),
+        ({"X-Client-User-Agent": b"Fire\tfox\xe9/140"}, "Firefox/140"),
+        ({"X-Client-User-Agent": "  "}, None),
+        # The Next.js server's own User-Agent says nothing about the visitor.
+        ({"User-Agent": "node"}, None),
+    ],
+)
+async def test_browser_comes_from_the_forwarded_header(
+    client: httpx.AsyncClient,
+    settings: Settings,
+    headers: dict[str, str | bytes],
+    expected: str | None,
 ) -> None:
-    headers = {**bff_headers(settings), "User-Agent": "x" * 500}
-    body = (await client.get("/api/v1/_probe", headers=headers)).json()
-    assert body["ua"] == "x" * 200
+    raw = [(k.encode(), v.encode() if isinstance(v, str) else v) for k, v in headers.items()]
+    raw += [(k.encode(), v.encode()) for k, v in bff_headers(settings).items()]
+    body = (await client.get("/api/v1/_probe", headers=raw)).json()
+    assert body["ua"] == expected
 
 
 async def test_bff_key_compared_in_constant_time(

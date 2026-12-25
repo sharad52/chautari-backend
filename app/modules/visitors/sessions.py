@@ -23,7 +23,7 @@ from app.core.bff import RequestMeta
 from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.db import SessionDep
-from app.core.errors import ErrorCode, UnauthorizedError
+from app.core.errors import ErrorCode, ForbiddenError, UnauthorizedError
 from app.core.security import TokenPrefix, derive_token, hash_token, ip_prefix, new_token
 from app.modules.visitors.models import Visitor, VisitorSession, VisitorSessionToken
 from app.modules.visitors.repository import VisitorRepository
@@ -115,6 +115,8 @@ class SessionService:
         return session, tokens
 
     async def authenticate(self, access_token: str) -> CurrentVisitor:
+        if access_token.startswith(TokenPrefix.ADMIN_ACCESS.value):
+            raise ForbiddenError  # an admin session is never a visitor session (SS-08)
         if not access_token.startswith(TokenPrefix.VISITOR_ACCESS.value):
             raise UnauthorizedError
         found = await self.repo.access_context(hash_token(access_token))

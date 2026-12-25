@@ -21,6 +21,7 @@ TOKEN_BYTES = 32
 class TokenPrefix(StrEnum):
     VISITOR_ACCESS = "hst_va_"
     VISITOR_REFRESH = "hst_vr_"
+    ADMIN_ACCESS = "hst_aa_"
     VERIFY_EMAIL = "hst_ve_"
     RESET_PASSWORD = "hst_vp_"  # noqa: S105  # a token prefix, not a password
 

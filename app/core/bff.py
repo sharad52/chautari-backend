@@ -5,8 +5,9 @@ must carry the shared `X-BFF-Key`; anything else gets 401 before routing, body
 parsing or a database query, so unknown paths are not even revealed as 404.
 Provider webhooks are exempt: providers sign their own calls.
 
-With a valid key, `X-Client-IP` names the visitor's address (used for rate
-limits). Without one the header is never read.
+With a valid key, `X-Client-IP` names the visitor's address (used for rate limits)
+and `X-Client-User-Agent` their browser (shown in sessions and new-device emails,
+never used for decisions). Without one neither header is read.
 """
 
 import hmac
@@ -23,6 +24,7 @@ from app.core.errors import ErrorCode, make_problem, problem_response
 
 BFF_KEY_HEADER = b"x-bff-key"
 CLIENT_IP_HEADER = b"x-client-ip"
+CLIENT_USER_AGENT_HEADER = b"x-client-user-agent"
 MAX_USER_AGENT = 200
 
 logger = structlog.get_logger(__name__)
@@ -49,6 +51,14 @@ def _forwarded_ip(scope: Scope) -> str | None:
     except ValueError:
         logger.warning("client_ip_invalid")
         return None
+
+
+def _forwarded_user_agent(scope: Scope) -> str | None:
+    """Printable ASCII only, cut to 200 characters. The request's own `User-Agent` is
+    the Next.js server, so it is never a fallback."""
+    raw = _header(scope, CLIENT_USER_AGENT_HEADER) or b""
+    text = "".join(chr(byte) for byte in raw if 0x20 <= byte < 0x7F).strip()
+    return text[:MAX_USER_AGENT] or None
 
 
 class BffGuardMiddleware:
@@ -83,7 +93,9 @@ class BffGuardMiddleware:
             await response(scope, receive, send)
             return
 
-        scope.setdefault("state", {})["client_ip"] = _forwarded_ip(scope) or _peer_ip(scope)
+        state = scope.setdefault("state", {})
+        state["client_ip"] = _forwarded_ip(scope) or _peer_ip(scope)
+        state["client_user_agent"] = _forwarded_user_agent(scope)
         await self.app(scope, receive, send)
 
 
@@ -97,11 +109,8 @@ class RequestMeta:
 
 def request_meta(request: Request) -> RequestMeta:
     client_ip = getattr(request.state, "client_ip", None) or _peer_ip(request.scope)
-    user_agent = request.headers.get("user-agent")
-    return RequestMeta(
-        client_ip=client_ip,
-        user_agent=user_agent[:MAX_USER_AGENT] if user_agent else None,
-    )
+    user_agent = getattr(request.state, "client_user_agent", None)
+    return RequestMeta(client_ip=client_ip, user_agent=user_agent)
 
 
 RequestMetaDep = Annotated[RequestMeta, Depends(request_meta)]

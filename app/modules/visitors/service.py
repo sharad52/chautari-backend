@@ -171,16 +171,15 @@ class VisitorAuthService:
         await self.session.commit()
         return tokens
 
-    async def logout(self, current: CurrentVisitor, refresh_token: str) -> None:
-        """End the caller's session, and the refresh token's session if it is theirs.
-        Someone else's token is ignored: the answer is 204 either way."""
-        await self.sessions.revoke(current.session_id, "logout")
-        if refresh_token.startswith(TokenPrefix.VISITOR_REFRESH.value):
-            token = await self.repo.token_for_update(hash_token(refresh_token), "refresh")
-            if token is not None and token.session_id != current.session_id:
-                owner = await self.repo.session_by_id(token.session_id)
-                if owner is not None and owner.visitor_id == current.visitor.id:
-                    await self.sessions.revoke(owner.id, "logout")
+    async def logout(self, refresh_token: str) -> None:
+        """End the session this refresh token belongs to. Holding the token is the proof,
+        so logging out also works once the access token has expired."""
+        if not refresh_token.startswith(TokenPrefix.VISITOR_REFRESH.value):
+            raise UnauthorizedError
+        token = await self.repo.token_for_update(hash_token(refresh_token), "refresh")
+        if token is None:
+            raise UnauthorizedError
+        await self.sessions.revoke(token.session_id, "logout")
         await self.session.commit()
 
     async def logout_all(self, current: CurrentVisitor) -> None:

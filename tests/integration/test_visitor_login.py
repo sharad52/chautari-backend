@@ -160,7 +160,11 @@ async def test_login_and_signup_work_with_redis_down(
 async def test_new_device_email_on_second_device_only(
     api: Api, verified_visitor: VerifiedVisitor
 ) -> None:
-    same = {"User-Agent": "Firefox/140", "X-Client-IP": "203.0.113.9"}
+    same = {
+        "User-Agent": "node",  # what the Next.js server itself sends
+        "X-Client-User-Agent": "Firefox/140",
+        "X-Client-IP": "203.0.113.9",
+    }
     # The verify-email sign-in used the test client's default device.
     first = await api.client.post(LOGIN, json=creds(), headers=same)
     assert first.status_code == 200
@@ -170,6 +174,10 @@ async def test_new_device_email_on_second_device_only(
     assert "Firefox/140" in message.text
     assert "203.0.113.0/24" in message.text
     assert "203.0.113.9" not in message.text
+    assert "node" not in message.text
+    # A page the frontend has: resetting the password signs out every device.
+    assert "http://localhost:3000/forgot-password" in message.text
+    assert "/account/security" not in message.text
 
     again = await api.client.post(
         LOGIN, json=creds(), headers={**same, "X-Client-IP": "203.0.113.77"}
@@ -217,9 +225,7 @@ async def test_logout_revokes_family_and_logout_all_revokes_every_session(
     other = (await api.client.post(LOGIN, json=creds())).json()
     other_auth = {"Authorization": f"Bearer {other['accessToken']}"}
 
-    out = await api.client.post(
-        LOGOUT, json={"refreshToken": verified_visitor.refresh_token}, headers=verified_visitor.auth
-    )
+    out = await api.client.post(LOGOUT, json={"refreshToken": verified_visitor.refresh_token})
     assert out.status_code == 204
     assert out.content == b""
     gone = await api.client.post(LOGOUT_ALL, headers=verified_visitor.auth)
@@ -240,30 +246,54 @@ async def test_logout_revokes_family_and_logout_all_revokes_every_session(
     ).status_code == 401
 
 
-async def test_logout_ignores_someone_elses_refresh_token(
+async def test_logout_works_after_the_access_token_expired(
     api: Api, verified_visitor: VerifiedVisitor
 ) -> None:
-    bina = await make_verified_visitor(api, email="bina@example.com")
-    out = await api.client.post(
-        LOGOUT, json={"refreshToken": bina.refresh_token}, headers=verified_visitor.auth
-    )
-    assert out.status_code == 204
-    still = await api.client.post(REFRESH, json={"refreshToken": bina.refresh_token})
+    api.clock.advance(hours=1)
+    body = {"refreshToken": verified_visitor.refresh_token}
+    assert (await api.client.post(LOGOUT, json=body)).status_code == 204
+    assert (await api.client.post(REFRESH, json=body)).status_code == 401
+
+
+async def test_logout_twice_is_204(api: Api, verified_visitor: VerifiedVisitor) -> None:
+    body = {"refreshToken": verified_visitor.refresh_token}
+    for _ in range(2):
+        assert (await api.client.post(LOGOUT, json=body)).status_code == 204
+
+
+async def test_logout_ends_only_that_session(api: Api, verified_visitor: VerifiedVisitor) -> None:
+    other = (await api.client.post(LOGIN, json=creds())).json()
+    body = {"refreshToken": verified_visitor.refresh_token}
+    assert (await api.client.post(LOGOUT, json=body)).status_code == 204
+    still = await api.client.post(REFRESH, json={"refreshToken": other["refreshToken"]})
     assert still.status_code == 200
+
+
+@pytest.mark.parametrize("prefix", ["hst_vr_", "hst_va_", "hst_ar_"])
+async def test_logout_with_an_unknown_token_is_401(api: Api, prefix: str) -> None:
+    response = await api.client.post(LOGOUT, json={"refreshToken": prefix + "A" * 43})
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
+
+
+async def test_admin_token_on_a_visitor_route_is_403(api: Api) -> None:
+    headers = {"Authorization": "Bearer hst_aa_" + "A" * 43}
+    response = await api.client.post(LOGOUT_ALL, headers=headers)
+    assert response.status_code == 403
+    assert response.json()["code"] == "forbidden"
 
 
 @pytest.mark.parametrize(
     "header",
     [
         None,
-        "Bearer hst_aa_" + "A" * 43,
         "Bearer hst_vr_" + "A" * 43,
         "Basic dXNlcjpwYXNz",
         "Bearer ",
         "hst_va_" + "A" * 43,
     ],
 )
-async def test_admin_style_or_malformed_bearer_is_401(api: Api, header: str | None) -> None:
+async def test_missing_or_malformed_bearer_is_401(api: Api, header: str | None) -> None:
     headers = {"Authorization": header} if header is not None else {}
     response = await api.client.post(LOGOUT_ALL, headers=headers)
     assert response.status_code == 401
