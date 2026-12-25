@@ -279,26 +279,47 @@ Covers VA-03, VA-06, VA-07, SS-10, §3.
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-async def test_forgot_password_same_answer_for_known_and_unknown_email(api, verified_visitor): ...
+async def test_forgot_password_same_answer_for_known_and_unknown_email(api, verified_visitor):
+    ...
     # both 202 with an empty body; deliver() sends exactly one email, to the known address
+
+
 async def test_forgot_password_sends_nothing_to_a_disabled_visitor(api, verified_visitor): ...
 async def test_forgot_password_fourth_request_in_an_hour_is_429(api): ...  # Retry-After present
-async def test_reset_changes_password_and_ends_every_session(api, verified_visitor): ...
+async def test_reset_changes_password_and_ends_every_session(api, verified_visitor):
+    ...
     # old password 401, new password 200, old refresh token 401
-async def test_reset_link_expires_after_30_minutes(api, verified_visitor): ...
+
+
+async def test_reset_link_expires_after_30_minutes(api, verified_visitor):
+    ...
     # 29 min: 204; another link after 31 min: 401 unauthorized
+
+
 async def test_reset_link_works_once(api, verified_visitor): ...  # second use 401
-async def test_newer_reset_link_voids_the_older_one(api, verified_visitor): ...
+async def test_newer_reset_link_voids_the_older_one(api, verified_visitor):
+    ...
     # older 401, newer 204
-async def test_two_simultaneous_resets_with_one_link_give_one_success(api, verified_visitor): ...
+
+
+async def test_two_simultaneous_resets_with_one_link_give_one_success(api, verified_visitor):
+    ...
     # asyncio.gather: sorted statuses == [204, 401]
+
+
 async def test_reset_verifies_an_unverified_email(api): ...  # login works afterwards
 async def test_verification_token_cannot_reset_a_password(api): ...  # 401
-async def test_breached_password_keeps_the_reset_link_usable(api, verified_visitor): ...
+async def test_breached_password_keeps_the_reset_link_usable(api, verified_visitor):
+    ...
     # 422 fields[0] == path "password", code "breached"; then 204 with a good password
+
+
 async def test_change_password_keeps_only_this_session(api, verified_visitor): ...
-async def test_change_password_wrong_current_is_401_then_429(api, verified_visitor): ...
+async def test_change_password_wrong_current_is_401_then_429(api, verified_visitor):
+    ...
     # invalid_credentials first; 429 with retryAfter once the delay starts
+
+
 async def test_change_password_breached_names_new_password_field(api, verified_visitor): ...
 async def test_password_change_and_reset_email_the_owner(api, verified_visitor): ...
 ```
@@ -331,21 +352,33 @@ Covers VA-09, VA-10, AC-02, AC-03.
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-async def test_me_returns_exactly_the_contract_fields(api, verified_visitor): ...
+async def test_me_returns_exactly_the_contract_fields(api, verified_visitor):
+    ...
     # {id, email, fullName, phone, country, emailVerifiedAt, status, createdAt, lastLoginAt}
+
+
 async def test_me_without_a_token_is_401(api): ...
 async def test_disabled_visitor_gets_401(api, verified_visitor): ...
 async def test_update_changes_name_phone_and_country(api, verified_visitor): ...
 @pytest.mark.parametrize("extra", ["email", "status", "role", "emailVerifiedAt", "id"])
-async def test_update_refuses_other_fields(api, verified_visitor, extra): ...
+async def test_update_refuses_other_fields(api, verified_visitor, extra):
+    ...
     # 422, code extra_forbidden, nothing changed
+
+
 async def test_name_of_only_spaces_is_422(api, verified_visitor): ...  # PATCH and signup
 async def test_delete_with_wrong_password_is_401_and_changes_nothing(api, verified_visitor): ...
-async def test_delete_anonymises_and_signs_out_everywhere(api, verified_visitor): ...
+async def test_delete_anonymises_and_signs_out_everywhere(api, verified_visitor):
+    ...
     # row as listed above; old access and refresh tokens 401; login with the old email 401
-async def test_old_email_is_nowhere_after_delete(api, verified_visitor): ...
+
+
+async def test_old_email_is_nowhere_after_delete(api, verified_visitor):
+    ...
     # request a reset and deliver it, delete the account, then search visitors and
     # outbox_messages cast to text: no "asha@example.com"
+
+
 async def test_deleted_email_can_sign_up_again(api, verified_visitor): ...  # a new id
 ```
 
@@ -386,6 +419,17 @@ Each group gets its own plan and its own approval.
 | 6 Admin sales | Bookings, payments, visitors | Enabling a visitor: re-auth (our SA-09) or not (§11 names only disabling) |
 | 7 My security | Password, codes, sessions, authenticator move | §13 allows a recovery code for the re-auth, but the contract's `ReauthRequest` has no field for one |
 | 8 End to end | Contract test over everything, frontend with `API_MODE=http` | Needs `FRONTEND_SERVICE_TOKEN` and the frontend's `BFF_API_KEY` to match |
+
+**Demo data (your request, 2026-12-25).** The frontend's test data stays where it
+is. `make seed` will load the same records into our **development** database
+through our models, with the same slugs, prices and dates, so the site looks the
+same after the switch. You replace them with real data later.
+
+- Group 4 loads regions, destinations, routes, guides, packages, departures, pages, FAQs, testimonials, media, site settings and the homepage.
+- Group 5 loads the sample bookings and payments, and the sample visitors they belong to.
+- Running it twice changes nothing, it never overwrites a record you have edited, and it refuses to run in production.
+- Sample accounts get no password from the repository, and no superadmin is seeded: that stays CLI only.
+- It never goes into the test database, because the tests empty it.
 
 CI runs on pushes to `main`, but this repository's branch is `master`, so CI
 would not run after a push. Rename the branch or change the trigger before the

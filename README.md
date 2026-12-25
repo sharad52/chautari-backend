@@ -50,7 +50,7 @@ app/
   core/              Config, database, Redis, errors, logging, request IDs, health checks, IDs
   modules/           One folder per domain: router, schemas, service, repository, models (empty so far)
 migrations/          Alembic migrations
-tests/               unit/ and integration/ (integration tests start PostgreSQL and Redis with Testcontainers)
+tests/               unit/ and integration/ (integration tests use real PostgreSQL and Redis)
 docs/
   api/               OpenAPI contract and security requirements
   architecture/      Design documents and decisions
@@ -113,7 +113,7 @@ Other commands: `superadmin list`, `disable`, `reset-password`, `reset-mfa`, `re
 | Command | Purpose |
 | --- | --- |
 | `make check` | Lint, format check, type check and tests |
-| `make test` | Tests only, with coverage (Docker must be running) |
+| `make test` | Tests only, with coverage (`make test-unit` and `make test-integration` run one half) |
 | `make lint` / `make typecheck` | Ruff and format check / mypy (strict) |
 | `make format` | Format code and apply safe lint fixes |
 | `make audit` | Check the locked dependencies for known vulnerabilities (pip-audit) |
@@ -126,6 +126,8 @@ Other commands: `superadmin list`, `disable`, `reset-password`, `reset-mfa`, `re
 | `make ps` / `make logs` | Service status / follow logs |
 | `make docker-build` | Build the API and worker image |
 | `make help` | List every command |
+
+Integration tests run on real services. They use `TEST_DATABASE_URL`, or `DATABASE_URL` when it names a test database, from the environment or `.env`; otherwise they start containers with Testcontainers (Docker must be running), as CI does. They empty the database, so its name must contain the word `test`: any other database set in the environment or in `TEST_DATABASE_URL` is refused. On your Redis server they use database 15.
 
 Other `chautari` commands: `api`, `worker`, `check-config`, `seed`, `openapi` (`uv run chautari --help`).
 

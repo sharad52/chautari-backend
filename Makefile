@@ -72,10 +72,25 @@ lint: ## Lint and check formatting
 typecheck: ## Type check (strict)
 	$(UV) run mypy
 
-test: ## Run tests (integration tests start PostgreSQL and Redis in Docker)
-	$(UV) run pytest --cov --cov-report=term
+# Each part keeps its own coverage data, so the parts can run at the same time.
+.PHONY: test-unit test-integration coverage
+test-unit: ## Run the unit tests (no services needed)
+	COVERAGE_FILE=.coverage.unit $(UV) run pytest tests/unit --cov --cov-report=
 
-check: lint typecheck test ## Lint, format check, type check and tests
+test-integration: ## Run the integration tests on real PostgreSQL and Redis
+	COVERAGE_FILE=.coverage.integration $(UV) run pytest tests/integration --cov --cov-report=
+
+coverage:
+	$(UV) run coverage combine .coverage.unit .coverage.integration
+	$(UV) run coverage report
+
+test: ## Run all tests, with coverage
+	@$(MAKE) --no-print-directory -j2 --output-sync=target test-unit test-integration
+	@$(MAKE) --no-print-directory coverage
+
+check: ## Lint, format check, type check and tests, run at the same time
+	@$(MAKE) --no-print-directory -j4 --output-sync=target lint typecheck test-unit test-integration
+	@$(MAKE) --no-print-directory coverage
 
 audit: ## Check locked dependencies for known vulnerabilities
 	@req=$$(mktemp); trap 'rm -f "$$req"' EXIT; \

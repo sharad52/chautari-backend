@@ -25,18 +25,6 @@ async def test_ready_when_database_and_redis_are_up(client: httpx.AsyncClient) -
 HEAD = "0003"
 
 
-async def _fresh_database(url: str, name: str) -> str:
-    """Create an empty database `name` on the same server; return its URL."""
-    engine = create_async_engine(url, isolation_level="AUTOCOMMIT")
-    try:
-        async with engine.connect() as conn:
-            await conn.execute(text(f'DROP DATABASE IF EXISTS "{name}"'))
-            await conn.execute(text(f'CREATE DATABASE "{name}"'))
-    finally:
-        await engine.dispose()
-    return url.rsplit("/", 1)[0] + "/" + name
-
-
 async def _current_revision(url: str) -> str | None:
     engine = create_async_engine(url)
     try:
@@ -50,17 +38,17 @@ async def _current_revision(url: str) -> str | None:
         await engine.dispose()
 
 
-async def test_migrations_upgrade_downgrade_upgrade(integration_settings: Settings) -> None:
-    # Its own database, so the shared test database keeps its schema.
-    url = await _fresh_database(str(integration_settings.database_url), "chautari_migrations")
+async def test_migrations_upgrade_downgrade_upgrade(migrated: Settings) -> None:
+    # In the shared test database, which `migrated` left on the latest revision.
+    url = str(migrated.database_url)
     config = alembic_config(url)
     # Alembic's env.py runs its own event loop, so call it from a worker thread.
-    await asyncio.to_thread(command.upgrade, config, "head")
-    assert await _current_revision(url) == HEAD
-    await asyncio.to_thread(command.downgrade, config, "base")
-    assert await _current_revision(url) is None
-    assert await _table_count(url) == 1  # only alembic_version is left
-    await asyncio.to_thread(command.upgrade, config, "head")
+    try:
+        await asyncio.to_thread(command.downgrade, config, "base")
+        assert await _current_revision(url) is None
+        assert await _table_count(url) == 1  # only alembic_version is left
+    finally:
+        await asyncio.to_thread(command.upgrade, config, "head")
     assert await _current_revision(url) == HEAD
 
 

@@ -3,6 +3,20 @@ from collections.abc import Iterator
 import pytest
 
 from app.core.config import get_settings
+from tests.backends import (
+    UnsafeTestDatabaseError,
+    configured_database_url,
+    configured_redis_url,
+    describe,
+)
+
+
+def pytest_report_header() -> str:
+    try:
+        database = describe(configured_database_url())
+    except UnsafeTestDatabaseError:
+        database = "refused (not a test database)"
+    return f"integration backends: PostgreSQL {database}, Redis {describe(configured_redis_url())}"
 
 
 @pytest.fixture(autouse=True)

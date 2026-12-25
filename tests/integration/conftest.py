@@ -1,10 +1,13 @@
-"""Real PostgreSQL and Redis, started once per test run by Testcontainers.
+"""Real PostgreSQL and Redis for the whole test run.
 
-The images match docker-compose.yml. Every test in this folder is marked
-`integration`.
+They are the ones in the environment or `.env` when those name a test database (see
+tests/backends.py), and otherwise containers with the images of docker-compose.yml.
+Every test in this folder is marked `integration`.
 """
 
+import asyncio
 from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import httpx
@@ -12,6 +15,9 @@ import pytest
 from alembic import command
 from redis.asyncio import Redis
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 
@@ -25,6 +31,12 @@ from app.core.passwords import PasswordHasher
 from app.core.redis import create_redis
 from app.core.services import Services
 from app.main import create_app
+from tests.backends import (
+    UnsafeTestDatabaseError,
+    configured_database_url,
+    configured_redis_url,
+    describe,
+)
 from tests.helpers import (
     FakeClock,
     RecordingMailer,
@@ -38,6 +50,7 @@ from tests.helpers import (
 
 POSTGRES_IMAGE = "postgres:18.7-trixie"
 REDIS_IMAGE = "redis:8.12.2-trixie"
+TEST_RUN_LOCK = 727201
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -46,8 +59,35 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(pytest.mark.integration)
 
 
+@contextmanager
+def _exclusive(url: str) -> Iterator[None]:
+    """Hold a lock on the database: two runs at once would empty each other's tables."""
+    with asyncio.Runner() as runner:
+        engine = create_async_engine(url, poolclass=NullPool)
+        try:
+            connection = runner.run(engine.connect().start())
+        except (OSError, SQLAlchemyError) as exc:
+            # Exit rather than raise: a traceback would show the URL and its password.
+            pytest.exit(f"Cannot connect to {describe(url)}: {type(exc).__name__}", returncode=1)
+        try:
+            query = text("SELECT pg_try_advisory_lock(:key)")
+            if not runner.run(connection.scalar(query, {"key": TEST_RUN_LOCK})):
+                pytest.exit("Another test run is using this database.", returncode=1)
+            yield
+        finally:
+            runner.run(connection.close())
+
+
 @pytest.fixture(scope="session")
 def postgres_url() -> Iterator[str]:
+    try:
+        configured = configured_database_url()
+    except UnsafeTestDatabaseError as exc:
+        pytest.exit(str(exc), returncode=1)
+    if configured is not None:
+        with _exclusive(configured):
+            yield configured
+        return
     with PostgresContainer(
         POSTGRES_IMAGE,
         username="chautari",
@@ -60,6 +100,10 @@ def postgres_url() -> Iterator[str]:
 
 @pytest.fixture(scope="session")
 def redis_url() -> Iterator[str]:
+    configured = configured_redis_url()
+    if configured is not None:
+        yield configured
+        return
     with RedisContainer(REDIS_IMAGE) as container:
         host = container.get_container_host_ip()
         port = container.get_exposed_port(6379)
@@ -88,11 +132,23 @@ async def client(integration_settings: Settings) -> AsyncIterator[httpx.AsyncCli
         yield c
 
 
+async def _drop_version_table(url: str) -> None:
+    engine = create_async_engine(url, poolclass=NullPool)
+    async with engine.begin() as conn:
+        await conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+    await engine.dispose()
+
+
 @pytest.fixture(scope="session")
-def migrated(integration_settings: Settings) -> Settings:
-    """The test database upgraded to the latest migration, once per run."""
-    command.upgrade(alembic_config(str(integration_settings.database_url)), "head")
-    return integration_settings
+def migrated(integration_settings: Settings) -> Iterator[Settings]:
+    """The test database on the latest migration, and empty again after the run."""
+    url = str(integration_settings.database_url)
+    config = alembic_config(url)
+    command.downgrade(config, "base")  # whatever an interrupted run left behind
+    command.upgrade(config, "head")
+    yield integration_settings
+    command.downgrade(config, "base")
+    asyncio.run(_drop_version_table(url))
 
 
 @pytest.fixture
