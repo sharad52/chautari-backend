@@ -18,8 +18,11 @@ VERIFY_EMAIL = "visitor.verify_email"
 ACCOUNT_EXISTS = "visitor.account_exists"
 RESEND_VERIFICATION = "visitor.resend_verification"
 NEW_DEVICE = "visitor.new_device"
+FORGOT_PASSWORD = "visitor.forgot_password"  # noqa: S105  # a message kind
+PASSWORD_CHANGED = "visitor.password_changed"  # noqa: S105  # a message kind
 
 VERIFY_LIFETIME = timedelta(hours=24)
+RESET_LIFETIME = timedelta(minutes=30)
 
 
 def _active(visitor: Visitor | None) -> bool:
@@ -116,7 +119,59 @@ async def new_device(ctx: OutboxContext, payload: dict[str, str]) -> None:
     )
 
 
+async def forgot_password(ctx: OutboxContext, payload: dict[str, str]) -> None:
+    repo = VisitorRepository(ctx.session)
+    visitor = await repo.by_email(payload["email"])
+    if visitor is None or not _active(visitor):
+        return
+    now = ctx.clock.now()
+    token = new_token(TokenPrefix.RESET_PASSWORD)
+    await repo.supersede_action_tokens(visitor.id, "reset_password", now)
+    await repo.add_action_token(
+        visitor_id=visitor.id,
+        purpose="reset_password",
+        token_hash=hash_token(token),
+        expires_at=now + RESET_LIFETIME,
+        now=now,
+    )
+    link = f"{ctx.settings.frontend_url}/reset-password#token={token}"
+    await ctx.mailer.send(
+        EmailMessage(
+            to=visitor.email,
+            subject="Reset your Chautari password",
+            text=(
+                f"Namaste {visitor.full_name},\n\n"
+                "Choose a new password for your Chautari account:\n\n"
+                f"{link}\n\n"
+                "The link works once and expires in 30 minutes. "
+                "If you did not ask for it, ignore this email: your password stays the same.\n"
+            ),
+        )
+    )
+
+
+async def password_changed(ctx: OutboxContext, payload: dict[str, str]) -> None:
+    visitor = await VisitorRepository(ctx.session).by_id(UUID(payload["visitor_id"]))
+    if visitor is None or not _active(visitor):
+        return
+    await ctx.mailer.send(
+        EmailMessage(
+            to=visitor.email,
+            subject="Your Chautari password was changed",
+            text=(
+                f"Namaste {visitor.full_name},\n\n"
+                "The password of your Chautari account was just changed, "
+                "and your other devices were signed out.\n\n"
+                "If this was you, there is nothing to do. If not, reset it now: "
+                f"{ctx.settings.frontend_url}/forgot-password\n"
+            ),
+        )
+    )
+
+
 register_handler(VERIFY_EMAIL, verify_email)
 register_handler(ACCOUNT_EXISTS, account_exists)
 register_handler(RESEND_VERIFICATION, resend_verification)
 register_handler(NEW_DEVICE, new_device)
+register_handler(FORGOT_PASSWORD, forgot_password)
+register_handler(PASSWORD_CHANGED, password_changed)

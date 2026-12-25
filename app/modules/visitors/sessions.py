@@ -51,7 +51,7 @@ def _expired() -> UnauthorizedError:
     return UnauthorizedError(code=ErrorCode.SESSION_EXPIRED)
 
 
-def _active(visitor: Visitor | None) -> bool:
+def is_active(visitor: Visitor | None) -> bool:
     return visitor is not None and visitor.status == "active" and visitor.deleted_at is None
 
 
@@ -128,7 +128,7 @@ class SessionService:
             token.expires_at <= now
             or session.revoked_at is not None
             or session.absolute_expires_at <= now
-            or not _active(visitor)
+            or not is_active(visitor)
         ):
             raise _expired()
         if now - session.last_seen_at >= LAST_SEEN_RESOLUTION:
@@ -177,7 +177,7 @@ class SessionService:
             await self.repo.revoke_session(session.id, reason="refresh_reuse", now=now)
             await self.repo.session.commit()
             raise _expired()
-        if token.expires_at <= now or not _active(await self.repo.by_id(session.visitor_id)):
+        if token.expires_at <= now or not is_active(await self.repo.by_id(session.visitor_id)):
             raise _expired()
         token.rotated_at = now
         session.last_seen_at = now

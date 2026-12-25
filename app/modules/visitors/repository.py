@@ -39,9 +39,10 @@ class VisitorRepository:
         return await self.session.scalar(select(Visitor).where(Visitor.email == email))
 
     async def by_id(self, visitor_id: UUID, *, for_update: bool = False) -> Visitor | None:
+        """With `for_update`, locks the row and re-reads it, even if it was loaded before."""
         statement = select(Visitor).where(Visitor.id == visitor_id)
         if for_update:
-            statement = statement.with_for_update()
+            statement = statement.with_for_update().execution_options(populate_existing=True)
         return await self.session.scalar(statement)
 
     # Sessions and their tokens
@@ -211,14 +212,13 @@ class VisitorRepository:
         await self.session.flush()
         return token
 
-    async def action_token_for_update(
-        self, token_hash: bytes, purpose: str
+    async def action_token(
+        self, token_hash: bytes, purpose: str, *, for_update: bool = False
     ) -> VisitorActionToken | None:
-        return await self.session.scalar(
-            select(VisitorActionToken)
-            .where(
-                VisitorActionToken.token_hash == token_hash,
-                VisitorActionToken.purpose == purpose,
-            )
-            .with_for_update()
+        statement = select(VisitorActionToken).where(
+            VisitorActionToken.token_hash == token_hash,
+            VisitorActionToken.purpose == purpose,
         )
+        if for_update:
+            statement = statement.with_for_update().execution_options(populate_existing=True)
+        return await self.session.scalar(statement)

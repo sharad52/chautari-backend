@@ -26,19 +26,16 @@ from app.modules.visitors.limits import (
     LOGIN_FAILURES,
     LOGIN_IP,
     LOGIN_NETWORK,
+    PASSWORD_CONFIRM_FAILURES,
     REFRESH_IP,
     TOKEN_IP,
 )
 from app.modules.visitors.models import Visitor
 from app.modules.visitors.repository import VisitorRepository
 from app.modules.visitors.schemas import SignupIn
-from app.modules.visitors.sessions import CurrentVisitor, IssuedTokens, SessionService
+from app.modules.visitors.sessions import CurrentVisitor, IssuedTokens, SessionService, is_active
 
-BREACHED = FieldError(
-    path="password",
-    code="breached",
-    message="This password has appeared in a data breach. Choose a different one.",
-)
+BREACHED_MESSAGE = "This password has appeared in a data breach. Choose a different one."
 
 
 class VisitorAuthService:
@@ -66,9 +63,57 @@ class VisitorAuthService:
         await self.limiter.hit(EMAIL_SEND_PER_IP, f"{endpoint}|{meta.client_ip}")
         await self.limiter.hit(EMAIL_SEND_PER_EMAIL, f"{endpoint}|{email}")
 
-    async def _reject_breached(self, password: str) -> None:
+    async def _reject_breached(self, password: str, path: str = "password") -> None:
         if await self.services.breach_checker.is_breached(password):
-            raise ValidationFailedError(fields=[BREACHED])
+            raise ValidationFailedError(
+                fields=[FieldError(path=path, code="breached", message=BREACHED_MESSAGE)]
+            )
+
+    async def _use_action_token(self, token: str, prefix: TokenPrefix, purpose: str) -> Visitor:
+        """Spend a single-use emailed token; its visitor, locked. The visitor row is locked
+        before the token, the order every other flow uses, so they cannot deadlock."""
+        if not token.startswith(prefix.value):
+            raise UnauthorizedError
+        token_hash = hash_token(token)
+        found = await self.repo.action_token(token_hash, purpose)
+        if found is None:
+            raise UnauthorizedError
+        visitor = await self.repo.by_id(found.visitor_id, for_update=True)
+        row = await self.repo.action_token(token_hash, purpose, for_update=True)
+        now = self.services.clock.now()
+        if row is None or row.used_at or row.superseded_at or row.expires_at <= now:
+            raise UnauthorizedError
+        if visitor is None or not is_active(visitor):
+            raise UnauthorizedError
+        row.used_at = now
+        return visitor
+
+    async def _confirm_password(self, visitor: Visitor, password: str) -> None:
+        """The signed-in visitor types their password again, with a delay after mistakes."""
+        subject = str(visitor.id)
+        await self.limiter.check_blocked(PASSWORD_CONFIRM_FAILURES, subject)
+        if not await self.services.hasher.verify(visitor.password_hash, password):
+            await self.limiter.record_failure(PASSWORD_CONFIRM_FAILURES, subject)
+            raise UnauthorizedError(code=ErrorCode.INVALID_CREDENTIALS)
+        await self.limiter.reset(PASSWORD_CONFIRM_FAILURES, subject)
+
+    async def _lock_unchanged(self, visitor: Visitor) -> Visitor:
+        """Lock the visitor whose password was just checked. Refused if the password or the
+        account changed meanwhile: hashing takes long enough for a reset to slip in."""
+        checked_hash = visitor.password_hash
+        locked = await self.repo.by_id(visitor.id, for_update=True)
+        if locked is None or not is_active(locked) or locked.password_hash != checked_hash:
+            raise UnauthorizedError(code=ErrorCode.INVALID_CREDENTIALS)
+        return locked
+
+    async def _set_password(self, visitor: Visitor, password_hash: str) -> None:
+        now = self.services.clock.now()
+        visitor.password_hash = password_hash
+        visitor.updated_at = now
+        await self.repo.supersede_action_tokens(visitor.id, "reset_password", now)
+        await add_outbox_message(
+            self.session, emails.PASSWORD_CHANGED, {"visitor_id": str(visitor.id)}
+        )
 
     async def signup(self, data: SignupIn, meta: RequestMeta) -> None:
         await self._email_send_limits("signup", data.email, meta)
@@ -99,16 +144,8 @@ class VisitorAuthService:
 
     async def verify_email(self, token: str, meta: RequestMeta) -> tuple[Visitor, IssuedTokens]:
         await self.limiter.hit(TOKEN_IP, f"verify|{meta.client_ip}")
-        if not token.startswith(TokenPrefix.VERIFY_EMAIL.value):
-            raise UnauthorizedError
+        visitor = await self._use_action_token(token, TokenPrefix.VERIFY_EMAIL, "verify_email")
         now = self.services.clock.now()
-        row = await self.repo.action_token_for_update(hash_token(token), "verify_email")
-        if row is None or row.used_at or row.superseded_at or row.expires_at <= now:
-            raise UnauthorizedError
-        visitor = await self.repo.by_id(row.visitor_id, for_update=True)
-        if visitor is None or visitor.status != "active" or visitor.deleted_at is not None:
-            raise UnauthorizedError
-        row.used_at = now
         if visitor.email_verified_at is None:
             visitor.email_verified_at = now
         visitor.last_login_at = now
@@ -139,16 +176,21 @@ class VisitorAuthService:
             visitor is None
             or not matches
             or visitor.email_verified_at is None
-            or visitor.status != "active"
-            or visitor.deleted_at is not None
+            or not is_active(visitor)
             or visitor.password_hash is None
         ):
             await self.limiter.record_failure(LOGIN_FAILURES, failure_subject)
             raise UnauthorizedError(code=ErrorCode.INVALID_CREDENTIALS)
         await self.limiter.reset(LOGIN_FAILURES, failure_subject)
+        new_hash = (
+            await self.services.hasher.hash(password)
+            if self.services.hasher.needs_rehash(visitor.password_hash)
+            else None
+        )
+        visitor = await self._lock_unchanged(visitor)
         now = self.services.clock.now()
-        if self.services.hasher.needs_rehash(visitor.password_hash):
-            visitor.password_hash = await self.services.hasher.hash(password)
+        if new_hash is not None:
+            visitor.password_hash = new_hash
         session, tokens = await self.sessions.create(visitor, meta)
         visitor.last_login_at = now
         visitor.updated_at = now
@@ -185,3 +227,32 @@ class VisitorAuthService:
     async def logout_all(self, current: CurrentVisitor) -> None:
         await self.sessions.revoke_all(current.visitor.id, "logout_all")
         await self.session.commit()
+
+    async def forgot_password(self, email: str, meta: RequestMeta) -> None:
+        """Always the same work here: the worker looks the account up (VA-05)."""
+        await self._email_send_limits("forgot", email, meta)
+        await add_outbox_message(self.session, emails.FORGOT_PASSWORD, {"email": email})
+        await self._commit_and_kick()
+
+    async def reset_password(self, token: str, password: str, meta: RequestMeta) -> None:
+        await self.limiter.hit(TOKEN_IP, f"reset|{meta.client_ip}")
+        # Slow work first, so no row stays locked during it.
+        await self._reject_breached(password)
+        password_hash = await self.services.hasher.hash(password)
+        visitor = await self._use_action_token(token, TokenPrefix.RESET_PASSWORD, "reset_password")
+        if visitor.email_verified_at is None:  # the link proves they own the address
+            visitor.email_verified_at = self.services.clock.now()
+        await self._set_password(visitor, password_hash)
+        await self.sessions.revoke_all(visitor.id, "password_reset")
+        await self._commit_and_kick()
+
+    async def change_password(
+        self, current: CurrentVisitor, current_password: str, new_password: str
+    ) -> None:
+        await self._confirm_password(current.visitor, current_password)
+        await self._reject_breached(new_password, "newPassword")
+        password_hash = await self.services.hasher.hash(new_password)
+        visitor = await self._lock_unchanged(current.visitor)
+        await self._set_password(visitor, password_hash)
+        await self.sessions.revoke_all(visitor.id, "password_change", keep=current.session_id)
+        await self._commit_and_kick()

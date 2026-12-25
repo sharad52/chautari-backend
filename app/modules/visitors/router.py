@@ -10,9 +10,11 @@ from app.core.db import SessionDep
 from app.core.ratelimit import visitor_limiter
 from app.modules.visitors.models import Visitor
 from app.modules.visitors.schemas import (
+    ChangePasswordIn,
     EmailIn,
     LoginIn,
     RefreshIn,
+    ResetPasswordIn,
     SignupIn,
     TokenIn,
     TokenPairOut,
@@ -95,4 +97,26 @@ async def logout(body: RefreshIn, service: AuthServiceDep) -> Response:
 @router.post("/logout-all", status_code=status.HTTP_204_NO_CONTENT)
 async def logout_all(current: CurrentVisitorDep, service: AuthServiceDep) -> Response:
     await service.logout_all(current)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED, dependencies=PUBLIC)
+async def forgot_password(body: EmailIn, meta: RequestMetaDep, service: AuthServiceDep) -> Response:
+    await service.forgot_password(body.email, meta)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT, dependencies=PUBLIC)
+async def reset_password(
+    body: ResetPasswordIn, meta: RequestMetaDep, service: AuthServiceDep
+) -> Response:
+    await service.reset_password(body.token, body.password, meta)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_password(
+    body: ChangePasswordIn, current: CurrentVisitorDep, service: AuthServiceDep
+) -> Response:
+    await service.change_password(current, body.current_password, body.new_password)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

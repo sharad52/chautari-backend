@@ -9,6 +9,7 @@ import asyncio
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from uuid import UUID
 
 import httpx
 import pytest
@@ -192,6 +193,14 @@ class Api:
         before = len(self.mailer.sent)
         await drain_outbox(self.db, self.deps)
         return self.mailer.sent[before:]
+
+    async def set_status(self, visitor_id: str, status: str) -> None:
+        """Disable or enable a visitor, as the admin panel will."""
+        async with self.db.engine.begin() as conn:
+            await conn.execute(
+                text("UPDATE visitors SET status = :status WHERE id = :id"),
+                {"status": status, "id": UUID(visitor_id)},
+            )
 
 
 @pytest.fixture
