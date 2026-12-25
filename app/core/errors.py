@@ -49,6 +49,7 @@ class ErrorCode(StrEnum):
     QUOTE_EXPIRED = "quote_expired"
     DEPARTURE_CANCELLED = "departure_cancelled"
     INVALID_STATE = "invalid_state"
+    IDEMPOTENCY_MISMATCH = "idempotency_mismatch"
     RATE_LIMITED = "rate_limited"
     PAYLOAD_TOO_LARGE = "payload_too_large"
     SERVER = "server"
@@ -72,6 +73,7 @@ TITLES: dict[ErrorCode, str] = {
     ErrorCode.QUOTE_EXPIRED: "The quote has expired.",
     ErrorCode.DEPARTURE_CANCELLED: "This departure is cancelled.",
     ErrorCode.INVALID_STATE: "Not possible in the current state.",
+    ErrorCode.IDEMPOTENCY_MISMATCH: "This request was already used for something else.",
     ErrorCode.RATE_LIMITED: "Too many requests.",
     ErrorCode.PAYLOAD_TOO_LARGE: "The upload is too large.",
     ErrorCode.SERVER: "Something went wrong on our side.",
@@ -158,6 +160,13 @@ class UnauthorizedError(AppError):
 
     status_code = HTTPStatus.UNAUTHORIZED
     code = ErrorCode.UNAUTHORIZED
+
+
+class ForbiddenError(AppError):
+    """403: signed in, but with the wrong kind of account or token."""
+
+    status_code = HTTPStatus.FORBIDDEN
+    code = ErrorCode.FORBIDDEN
 
 
 class NotFoundError(AppError):

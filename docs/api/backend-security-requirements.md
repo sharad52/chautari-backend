@@ -3,10 +3,14 @@
 Status: **approved** (2026-12-22), with every recommendation in §15 accepted.
 
 This file lists every security control chautari-backend must enforce. It is
-derived from three sources and adds no new behaviour of its own:
+derived from four sources and adds no new behaviour of its own:
 
 - **API**: the approved contract, [`openapi.yaml`](openapi.yaml)
-  (frontend `auth-admin`, commit 7218444).
+  (frontend `auth-admin`, commit 9ae20a6).
+- **F§n**: section *n* of
+  [`frontend-security-requirements.md`](frontend-security-requirements.md), the
+  frontend's own list, copied unchanged. It is newer: **where the two disagree,
+  F wins** (decided 2026-12-25).
 - **A§n**: section *n* of
   [`docs/architecture/auth-and-admin.md`](../architecture/auth-and-admin.md),
   including the accepted answers to its open questions (Q1–Q11 in §14).
@@ -64,7 +68,7 @@ Visitor and superadmin sessions share no table, token format or dependency.
 | SS-05 | Refresh tokens rotate on every use. Reusing an old refresh token revokes the whole family, except within 30 s of rotation, when the previous token returns the same new pair (two tabs). | API `POST /auth/refresh`, `POST /admin/auth/refresh`, A§5 | To do |
 | SS-06 | Admin refresh fails after 15 min idle or 8 h in total with **401** `session_expired`. | API `POST /admin/auth/refresh` | To do (admin login) |
 | SS-07 | Every `/api/v1/admin/*` endpoint except the login, MFA and refresh steps needs an access token with audience `admin` and role `superadmin`. A visitor token gets **403** `forbidden`; no token or an unknown token gets **401** `unauthorized`. | API `adminBearer`, A§5 | To do (admin login) |
-| SS-08 | A visitor token is valid only on endpoints marked `visitorBearer`. An admin token on a visitor endpoint gets **401**, because it is not a visitor token at all. | A§5 (separate audiences) | To do |
+| SS-08 | A visitor token is valid only on endpoints marked `visitorBearer`. An admin token on a visitor endpoint gets **403** `forbidden`, decided on its prefix alone. | A§5 (separate audiences), F§6 | To do |
 | SS-09 | Logout revokes the session family (`POST /auth/logout`, `/admin/auth/logout`). `POST /auth/logout-all` revokes every visitor session. `DELETE /admin/auth/sessions/{id}` revokes one admin session; another admin's session id gets 404. | API | To do |
 | SS-10 | Changing a password revokes every **other** session of that account; resetting a password revokes **all** of them. Disabling a visitor or an admin revokes all of theirs. | API `/auth/change-password`, `/auth/reset-password`, `/admin/auth/password`, `/admin/visitors/{id}/disable`, A§5 | To do |
 | SS-11 | Sessions are stored in PostgreSQL, so losing Redis does not sign anyone out or lose a revocation. | CLAUDE.md | To do |
@@ -104,7 +108,7 @@ injected clock (SS-03).
 | SA-06 | Ten recovery codes, format `XXXXX-XXXXX` from `A-Z2-9`, single use, stored hashed, shown once. `POST /admin/auth/mfa/recovery-codes` replaces all ten and needs re-auth. | API `RecoveryCodes`, `MfaVerifyRequest`, A§7 | To do |
 | SA-07 | Enrolment in the browser is allowed only within 24 h of creation by the CLI. After that, `/mfa/enrol` and `/mfa/enrol/confirm` get **403** `forbidden` and the CLI's `reset-mfa` is needed. | API (403 on enrol), A§14 Q2 | To do |
 | SA-08 | Re-auth: `POST /admin/auth/reauth` accepts the password or a TOTP code and sets `reauthUntil` to now + 5 min on that session only. The actions below get **403** `reauth_required` without it. | API `/admin/auth/reauth`, A§9 | To do |
-| SA-09 | Actions that need re-auth: every `DELETE` on content, departures and media; admin cancellation of a confirmed booking; visitor disable and enable; admin password change; new recovery codes. | API summaries, A§7 Booking, A§9 | To do |
+| SA-09 | Actions that need re-auth: every `DELETE` on content, departures and media; admin cancellation of a confirmed booking; visitor disable and enable; new recovery codes; moving to a new authenticator (F§13). For the admin password change, the current password is the re-auth. | API summaries, A§7 Booking, A§9 | To do |
 | SA-10 | Repeated admin login failures trigger an alert email to the admin. Every new-device admin login sends an email. | A§10, A§14 Q5 | To do |
 | SA-11 | Admin login fails closed: if Redis (rate limiting) is unavailable, `/admin/auth/login`, `/mfa/verify` and `/reauth` return **503** `server` rather than skip the limit. | Your backend architecture request | To do |
 | SA-12 | The CLI refuses to disable the last active superadmin unless forced. Every CLI action writes the audit log. | Your superadmin request | To do |
@@ -176,7 +180,7 @@ not in the sources; they were decided in §15 D1.
 | BK-01 | `POST /bookings/quote` takes package id, departure id and people only, and prices the trip from the package. The quote expires after 15 min. | API `QuoteRequest`, A§7 Quote | To do (booking) |
 | BK-02 | `POST /bookings` takes a quote id, the lead traveller and a note, never a price. The booking uses the stored quote and keeps a snapshot (slug, title, date, price per person). | API `CreateBookingRequest`, A§7 Booking | To do |
 | BK-03 | Creating a booking locks the departure row, checks the quote and seats again, and holds the seats until the quote expires. Errors: **409** `quote_expired`, `sold_out`, `not_enough_seats`, `departure_cancelled`. | A§6.5, API `Conflict` | To do |
-| BK-04 | `POST /bookings` and `POST /payments` need an `Idempotency-Key` (UUID). Same key and same body return the same result; keys are scoped to the visitor. A reused key with a different body gets **422** `validation` with a field error on `Idempotency-Key`; keys are kept 24 h (§15 D6). | API `IdempotencyKey`, A§8 | To do |
+| BK-04 | `POST /bookings` and `POST /payments` need an `Idempotency-Key` (UUID). Same key and same body return the same result; keys are scoped to the visitor. A reused key with a different body gets **409** `idempotency_mismatch`; keys are kept 24 h (§15 D6). | API `IdempotencyKey`, A§8 | To do |
 | BK-05 | Booking numbers are `HST-` plus 6 characters from `A-HJ-NP-Z2-9`, generated with `secrets` and unique. | API `BookingNumber`, A§14 Q8 | To do |
 | BK-06 | Only these status changes are allowed, by these actors. Anything else gets **409** `invalid_state`. | A§7 Booking | To do |
 
@@ -298,9 +302,9 @@ accepted.** None of them changes the contract.
   `BookingStatusChange` is a requested transition, checked against the state
   machine. This is how BK-07 reconciles the contract with CLAUDE.md's rule
   against accepting status from the client.
-- **D6. Idempotency key reused with a different body** (BK-04). **422**
-  `validation` with a field error on `Idempotency-Key`. Keys are kept 24 h.
-  The contract already lists 422 on both endpoints.
+- **D6. Idempotency key reused with a different body** (BK-04). **409**
+  `idempotency_mismatch`. Keys are kept 24 h. (Was 422 until 2026-12-25; the
+  newer contract has a code of its own for it, F§11.)
 - **D7. Body size** (AC-11, MU-02). 1 MB for JSON and 10 MB for media
   uploads, rejected while reading the body.
 - **D8. New settings**: media host, revalidation URL and signing secret,

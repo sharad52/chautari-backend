@@ -139,7 +139,7 @@ The pre-commit hooks (installed by `make install`) run Ruff, mypy, `uv lock` che
 - `/public` returns published content only.
 - Money is stored as integer minor units plus an ISO 4217 currency code.
 - Times are stored in UTC and returned as ISO 8601.
-- The contract is [`docs/api/openapi.yaml`](docs/api/openapi.yaml), with the design in [`docs/architecture/`](docs/architecture/). Both are copies of the approved versions from `chautari-frontend` (branch `auth-admin`, commit `7218444`). Change them only through a reviewed contract change.
+- The contract is [`docs/api/openapi.yaml`](docs/api/openapi.yaml), with the design in [`docs/architecture/`](docs/architecture/). Both are copies of the approved versions from `chautari-frontend` (branch `auth-admin`, commit `9ae20a6`). Change them only through a reviewed contract change.
 - All errors are RFC 9457 problem details (`application/problem+json`), matching the contract's `Problem` schema:
   `{"type": "https://errors.himalayanstoriestrek/validation", "title": "Invalid input.", "status": 422, "code": "validation", "fields": [{"path": "contact.email", "code": "...", "message": "..."}], "requestId": "..."}`.
   `code` is always one of the contract's codes; `detail`, `fields`, `retryAfter`, `captchaRequired` and `current` appear only when they apply. Unexpected errors return `code: server` with no details; the details are in the logs. A test fails if the codes or fields drift from the contract.
