@@ -8,7 +8,13 @@ from fastapi import APIRouter, Depends, Path, Request, status
 from app.core.bff import RequestMetaDep
 from app.core.db import SessionDep
 from app.core.ratelimit import admin_limiter
-from app.modules.admins.schemas import ChangePasswordIn, RecoveryCodesOut, SessionInfoOut
+from app.modules.admins.schemas import (
+    ChangePasswordIn,
+    MfaEnrolmentOut,
+    MfaRotateConfirmIn,
+    RecoveryCodesOut,
+    SessionInfoOut,
+)
 from app.modules.admins.security import AdminSecurityService
 from app.modules.admins.sessions import CurrentAdminDep, RecentReauthDep
 
@@ -74,3 +80,21 @@ async def end_session(
     service: SecurityServiceDep,
 ) -> None:
     await service.end_session(current, session_id, meta)
+
+
+@router.post("/mfa/rotate")
+async def start_new_authenticator(
+    current: RecentReauthDep, meta: RequestMetaDep, service: SecurityServiceDep
+) -> MfaEnrolmentOut:
+    secret, uri = await service.start_new_authenticator(current, meta)
+    return MfaEnrolmentOut(otpauth_uri=uri, secret=secret)
+
+
+@router.post("/mfa/rotate/confirm", status_code=status.HTTP_204_NO_CONTENT)
+async def confirm_new_authenticator(
+    body: MfaRotateConfirmIn,
+    current: CurrentAdminDep,
+    meta: RequestMetaDep,
+    service: SecurityServiceDep,
+) -> None:
+    await service.confirm_new_authenticator(current, body.code, meta)

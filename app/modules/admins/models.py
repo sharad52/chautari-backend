@@ -39,6 +39,9 @@ class AdminUser(Base):
         CheckConstraint(
             "(mfa_enrolled_at IS NULL) = (totp_secret IS NULL)", name="enrolled_with_secret"
         ),
+        CheckConstraint(
+            "(new_totp_secret IS NULL) = (new_totp_expires_at IS NULL)", name="new_secret_expires"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=new_id)
@@ -49,6 +52,9 @@ class AdminUser(Base):
     totp_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
     # The last time step accepted: this one and older ones are refused (replay).
     totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    # A move to a new app: encrypted, and without effect until one of its codes confirms it.
+    new_totp_secret: Mapped[bytes | None] = mapped_column(LargeBinary)
+    new_totp_expires_at: Mapped[datetime | None] = _timestamp(nullable=True)
     mfa_enrolled_at: Mapped[datetime | None] = _timestamp(nullable=True)
     enrolment_expires_at: Mapped[datetime | None] = _timestamp(nullable=True)
     created_at: Mapped[datetime] = _timestamp()

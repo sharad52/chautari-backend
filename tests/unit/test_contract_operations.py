@@ -54,11 +54,6 @@ BUILT_PATHS = (
     "/bookings",
     "/payments",
 )
-# In the contract, not built yet: this list must only get shorter.
-NOT_BUILT = {
-    ("post", "/admin/auth/mfa/rotate"),
-    ("post", "/admin/auth/mfa/rotate/confirm"),
-}
 
 
 def operations_of(document: Json, prefix: str = "") -> dict[tuple[str, str], Json]:
@@ -101,12 +96,11 @@ def success(operation: Json) -> dict[str, Json]:
 
 
 IN_CONTRACT = operations_of(contract())
-OPERATIONS = {key: value for key, value in IN_CONTRACT.items() if key not in NOT_BUILT}
+OPERATIONS = IN_CONTRACT
 
 
 def test_every_built_operation_is_compared_and_nothing_else_is_served() -> None:
-    assert set(IN_CONTRACT) >= NOT_BUILT
-    assert len(OPERATIONS) == 118
+    assert len(OPERATIONS) == 120
     assert set(operations_of(served(), "/api/v1")) == set(OPERATIONS)
 
 

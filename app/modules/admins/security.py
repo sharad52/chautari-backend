@@ -3,13 +3,16 @@
 Each public method is one transaction with its audit entry. Lock order: admin, session.
 """
 
+from datetime import timedelta
 from uuid import UUID
 
+from app.core import crypto, totp
 from app.core.bff import RequestMeta
 from app.core.errors import (
     ConflictError,
     ErrorCode,
     FieldError,
+    ForbiddenError,
     NotFoundError,
     UnauthorizedError,
     ValidationFailedError,
@@ -17,12 +20,15 @@ from app.core.errors import (
 from app.core.outbox import add_outbox_message
 from app.modules.admins import emails
 from app.modules.admins.actions import AdminActions
-from app.modules.admins.limits import PASSWORD_FAILURES
+from app.modules.admins.limits import CODE_FAILURES, PASSWORD_FAILURES
 from app.modules.admins.models import AdminSession, AdminUser
 from app.modules.admins.sessions import CurrentAdmin
 from app.modules.audit.service import Change
 
 BREACHED_MESSAGE = "This password has appeared in a data breach. Choose a different one."
+
+# An unconfirmed move to a new app lapses.
+MOVE_LIFETIME = timedelta(minutes=10)
 
 
 def _refused(path: str, code: str, message: str) -> ValidationFailedError:
@@ -110,3 +116,48 @@ class AdminSecurityService(AdminActions):
         changes = [Change("sessionsSignedOut", None, others)]
         await self._record(admin, "admin.session.revoke_others", "success", meta, changes=changes)
         await self.session.commit()
+
+    async def start_new_authenticator(
+        self, current: CurrentAdmin, meta: RequestMeta
+    ) -> tuple[str, str]:
+        """A new secret and its QR code text, shown once. The current app stays valid until
+        the new one is confirmed. The caller has checked for a recent re-auth; here it must
+        have been a code, so that a stolen session and the password are not enough."""
+        admin, session = await self._locked(current)
+        if session.reauth_method != "code":
+            raise ForbiddenError(code=ErrorCode.REAUTH_REQUIRED)
+        secret = totp.new_secret()
+        admin.new_totp_secret = crypto.encrypt(self.settings.mfa_encryption_key, secret)
+        admin.new_totp_expires_at = self.services.clock.now() + MOVE_LIFETIME
+        await self._record(admin, "admin.mfa.rotate.start", "success", meta)
+        await self.session.commit()
+        return secret, totp.uri(secret, admin.email)
+
+    async def confirm_new_authenticator(
+        self, current: CurrentAdmin, code: str, meta: RequestMeta
+    ) -> None:
+        """A code of the new app finishes the move: the old app stops working."""
+        action = "admin.mfa.rotate.confirm"
+        admin, _ = await self._locked(current)
+        now = self.services.clock.now()
+        waiting, lapses = admin.new_totp_secret, admin.new_totp_expires_at
+        if waiting is None or lapses is None or lapses <= now:
+            raise ConflictError(code=ErrorCode.INVALID_STATE)
+        subject = await self._count_code(admin, meta)
+        # Steps used with the old app do not matter: this secret has never been used.
+        step = totp.matching_step(
+            crypto.decrypt(self.settings.mfa_encryption_key, waiting), code, now
+        )
+        if step is None:
+            await self._record_failure(admin, action, meta, account=admin.email)
+            raise _refused("code", "incorrect", "This is not a code of the new app.")
+        await self.limiter.reset(CODE_FAILURES, subject)
+        admin.totp_secret = waiting
+        admin.totp_last_step = step
+        admin.new_totp_secret = None
+        admin.new_totp_expires_at = None
+        admin.updated_at = now
+        about = {"admin_id": str(admin.id)}
+        await add_outbox_message(self.session, emails.NEW_AUTHENTICATOR, about)
+        await self._record(admin, action, "success", meta)
+        await self._commit_and_kick()

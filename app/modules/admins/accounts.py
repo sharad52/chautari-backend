@@ -94,6 +94,8 @@ class AdminAccountService:
         now = self.services.clock.now()
         admin.totp_secret = None
         admin.totp_last_step = None
+        admin.new_totp_secret = None
+        admin.new_totp_expires_at = None
         admin.mfa_enrolled_at = None
         admin.enrolment_expires_at = now + ENROLMENT_WINDOW
         admin.updated_at = now

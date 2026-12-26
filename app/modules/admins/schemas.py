@@ -47,6 +47,10 @@ class MfaEnrolConfirmIn(RequestModel):
     code: Code
 
 
+class MfaRotateConfirmIn(RequestModel):
+    code: Code
+
+
 class ReauthIn(RequestModel):
     password: GivenPassword | None = None
     code: Code | None = None

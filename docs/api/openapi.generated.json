@@ -4540,6 +4540,21 @@
         "title": "MfaEnrolmentOut",
         "type": "object"
       },
+      "MfaRotateConfirmIn": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^[0-9]{6}$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "MfaRotateConfirmIn",
+        "type": "object"
+      },
       "MfaTokenIn": {
         "additionalProperties": false,
         "properties": {
@@ -8468,6 +8483,61 @@
           }
         },
         "summary": "New Recovery Codes",
+        "tags": [
+          "admin auth"
+        ]
+      }
+    },
+    "/api/v1/admin/auth/mfa/rotate": {
+      "post": {
+        "operationId": "start_new_authenticator_api_v1_admin_auth_mfa_rotate_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MfaEnrolmentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Start New Authenticator",
+        "tags": [
+          "admin auth"
+        ]
+      }
+    },
+    "/api/v1/admin/auth/mfa/rotate/confirm": {
+      "post": {
+        "operationId": "confirm_new_authenticator_api_v1_admin_auth_mfa_rotate_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MfaRotateConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm New Authenticator",
         "tags": [
           "admin auth"
         ]

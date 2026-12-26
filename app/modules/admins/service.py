@@ -101,12 +101,22 @@ class AdminAuthService(AdminActions):
         return challenge, admin
 
     async def _sign_in(
-        self, admin: AdminUser, challenge: AdminMfaChallenge, meta: RequestMeta
+        self,
+        admin: AdminUser,
+        challenge: AdminMfaChallenge,
+        meta: RequestMeta,
+        *,
+        proven: bool = False,
     ) -> IssuedTokens:
+        """`proven`: signing in counts as a re-auth with a code. Someone who lost the phone
+        has no other way to prove who they are, and needs it to set up a new app."""
         now = self.services.clock.now()
         challenge.used_at = now
         challenge.pending_secret = None
         session, tokens = await self.sessions.create(admin, meta)
+        if proven:
+            session.reauth_until = now + REAUTH_LIFETIME
+            session.reauth_method = "code"
         admin.last_login_at = now
         admin.updated_at = now
         if await self.repo.is_new_device(session):
@@ -145,7 +155,7 @@ class AdminAuthService(AdminActions):
             await add_outbox_message(
                 self.session, emails.RECOVERY_CODE_USED, {"admin_id": str(admin.id)}
             )
-        tokens = await self._sign_in(admin, challenge, meta)
+        tokens = await self._sign_in(admin, challenge, meta, proven=code is None)
         await self._record(admin, action, "success", meta)
         await self._commit_and_kick()
         return admin, tokens
