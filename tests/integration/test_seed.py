@@ -194,6 +194,30 @@ async def test_the_site_alone_and_then_the_rest(media_api: Api) -> None:
     assert len(await rows(api.db, "SELECT 1 FROM packages")) == 12
 
 
+async def test_a_failed_seed_leaves_no_photos_behind(
+    media_api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = media_api.services.storage
+    stored: list[str] = []
+    put = storage.put
+
+    async def noted(key: str, data: bytes, content_type: str) -> None:
+        stored.append(key)
+        await put(key, data, content_type)
+
+    async def broken(*_: Any) -> None:
+        raise RuntimeError
+
+    monkeypatch.setattr(storage, "put", noted)
+    monkeypatch.setattr("app.modules.catalog.service.PackageService.load", broken)
+    with pytest.raises(RuntimeError):
+        await seed(media_api)
+    assert len(stored) == 3
+    async with httpx.AsyncClient() as visitor:
+        for key in stored:
+            assert not (await visitor.get(storage.url(key))).is_success
+
+
 # ---- the commands
 
 

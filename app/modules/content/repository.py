@@ -114,18 +114,17 @@ class ContentRepository[Model: ContentColumns]:
     # ---- addresses that were used before
 
     async def free_old_slug(self, entity: str, slug: str) -> None:
-        """An item uses this address now: it no longer leads to another one."""
+        """Visitors find an item at this address now: it no longer leads to another one."""
         await self.session.execute(
             delete(OldSlug).where(OldSlug.entity_type == entity, OldSlug.slug == slug)
         )
 
     async def remember_slug(self, entity: str, slug: str, item_id: UUID) -> None:
+        """An address that still leads to another item stays with that one: visitors
+        never found this item there, or it would have been freed."""
         statement = insert(OldSlug).values(entity_type=entity, slug=slug, entity_id=item_id)
         await self.session.execute(
-            statement.on_conflict_do_update(
-                index_elements=[OldSlug.entity_type, OldSlug.slug],
-                set_={"entity_id": statement.excluded.entity_id},
-            )
+            statement.on_conflict_do_nothing(index_elements=[OldSlug.entity_type, OldSlug.slug])
         )
 
     async def forget_slugs(self, entity: str, item_id: UUID) -> None:

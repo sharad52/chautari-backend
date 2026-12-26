@@ -98,7 +98,9 @@ async def test_the_old_address_of_a_published_item_is_kept(world: World, kind: s
     assert await old_slugs(world) == {first: item["id"], "second": item["id"]}
     item = (await world.change(kind, item, slug="second")).json()  # back again
     assert await old_slugs(world) == {first: item["id"], "third": item["id"]}
-    await world.add(kind, slug=first)  # another item takes the address
+    other = await world.add(kind, slug=first)  # a draft: visitors do not find it there
+    assert await old_slugs(world) == {first: item["id"], "third": item["id"]}
+    await world.act(kind, other, "publish")  # now the address is its own
     assert await old_slugs(world) == {"third": item["id"]}
 
 

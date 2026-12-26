@@ -1,5 +1,6 @@
 """The dates of a package. Each public method is one transaction."""
 
+from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
@@ -26,6 +27,14 @@ from app.modules.catalog.schemas import AdminDepartureOut, DepartureIn, Departur
 
 def _refused(path: str, code: str, message: str) -> ValidationFailedError:
     return ValidationFailedError(fields=[FieldError(path=path, code=code, message=message)])
+
+
+@dataclass(frozen=True)
+class Seats:
+    total: int
+    held: int
+    booked: int
+    status: str
 
 
 class DepartureService:
@@ -90,9 +99,20 @@ class DepartureService:
         await self.session.commit()
         return AdminDepartureOut.model_validate(item)
 
-    async def load(self, item: Departure) -> None:
+    async def load(self, item_id: UUID, package_id: UUID, start: date, seats: Seats) -> None:
         """A date of the starting content, which may be past, in the caller's transaction."""
-        await self._save(item)
+        await self._save(
+            Departure(
+                id=item_id,
+                package_id=package_id,
+                start_date=start,
+                seats_total=seats.total,
+                seats_held=seats.held,
+                seats_booked=seats.booked,
+                status=seats.status,
+                version=1,
+            )
+        )
 
     async def update(
         self, editor: Editor, departure_id: UUID, body: DepartureUpdateIn

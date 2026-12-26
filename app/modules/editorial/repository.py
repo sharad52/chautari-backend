@@ -46,6 +46,8 @@ class PublicEditorialRepository:
         if destination_id is not None:
             found = found.where(Testimonial.destination_id == destination_id)
         total = await self.session.scalar(select(func.count()).select_from(found.subquery())) or 0
+        if offset >= total:
+            return [], total
         rows = await self.session.scalars(
             found.order_by(
                 Testimonial.trip_month.desc(), Testimonial.created_at.desc(), Testimonial.id

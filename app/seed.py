@@ -6,7 +6,8 @@ settings, regions and homepage, which the admin panel can change but not create.
 
 import asyncio
 import json
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -19,8 +20,7 @@ from app.core.errors import ConflictError
 from app.core.schemas import RequestModel
 from app.core.services import Services
 from app.modules.audit.service import SYSTEM, AuditService, Change
-from app.modules.catalog.departures import DepartureService
-from app.modules.catalog.models import Departure
+from app.modules.catalog.departures import DepartureService, Seats
 from app.modules.catalog.schemas import DestinationIn, GuideIn, PackageIn, RouteIn
 from app.modules.catalog.service import (
     DestinationService,
@@ -58,6 +58,22 @@ class SeedService:
     async def load(self) -> dict[str, int]:
         """How many of each were loaded; empty when it was all there. What was loaded
         before is never touched again: by now it may be the owner's."""
+        async with self._photos_only_if_saved():
+            counts = await self._load()
+        await self.session.commit()
+        return counts
+
+    @asynccontextmanager
+    async def _photos_only_if_saved(self) -> AsyncIterator[None]:
+        # The commit is outside: if that fails the records may be saved all the same, and
+        # one file too many harms less than a broken picture.
+        try:
+            yield
+        except BaseException:
+            await self.media.discard_loaded()
+            raise
+
+    async def _load(self) -> dict[str, int]:
         content = await self._content()
         site = not await self.site.is_set_up()
         catalogue = not await self.destinations.exists_any(
@@ -73,10 +89,14 @@ class SeedService:
             counts |= await self._load_catalogue(content)
         changes = [Change(name, None, count) for name, count in counts.items()]
         await self.audit.record(SYSTEM, "content.seed", "success", meta=None, changes=changes)
-        await self.session.commit()
         return counts
 
     async def start_site(self) -> None:
+        async with self._photos_only_if_saved():
+            await self._start_site()
+        await self.session.commit()
+
+    async def _start_site(self) -> None:
         content = await self._content()
         if await self.site.is_set_up():
             raise ConflictError("The site is already set up.")
@@ -86,12 +106,11 @@ class SeedService:
         )
         await self._load_site(content)
         await self.audit.record(SYSTEM, "site.init", "success", meta=None)
-        await self.session.commit()
 
     async def _content(self) -> dict[str, Any]:
         """The file's content, read once it is this run's turn to change anything."""
         text = await asyncio.to_thread((self.folder / "content.json").read_text, "utf-8")
-        await self.destinations.repo.take_turn()
+        await self.destinations.take_turn()
         content: dict[str, Any] = json.loads(text)
         return content
 
@@ -138,16 +157,10 @@ class SeedService:
         today = nepal_date(self.clock.now())
         for item in content["departures"]:
             await self.departures.load(
-                Departure(
-                    id=UUID(item["id"]),
-                    package_id=UUID(item["packageId"]),
-                    start_date=today + timedelta(days=item["startOffsetDays"]),
-                    seats_total=item["seatsTotal"],
-                    seats_held=item["seatsHeld"],
-                    seats_booked=item["seatsBooked"],
-                    status=item["status"],
-                    version=1,
-                )
+                UUID(item["id"]),
+                UUID(item["packageId"]),
+                today + timedelta(days=item["startOffsetDays"]),
+                Seats(item["seatsTotal"], item["seatsHeld"], item["seatsBooked"], item["status"]),
             )
         names = ("routes", "destinations", "guides", "packages", "departures")
         return {name: len(content[name]) for name in names}

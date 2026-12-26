@@ -85,6 +85,14 @@ def _row(image: ProcessedImage, key: str, sha256: str, **values: Any) -> dict[st
     }
 
 
+async def _discard(storage: Storage, key: str) -> None:
+    """Best effort: a file without a record costs a little space and harms nothing."""
+    try:
+        await storage.delete(key)
+    except Exception as error:  # noqa: BLE001
+        logger.warning("media_file_left_behind", error=type(error).__name__)
+
+
 async def _processed(data: bytes) -> ProcessedImage:
     try:
         async with _AT_ONCE:
@@ -116,6 +124,7 @@ class MediaUses:
     def __init__(self, session: AsyncSession, storage: Storage) -> None:
         self.repo = MediaRepository(session)
         self.storage = storage
+        self._loaded: list[str] = []
 
     async def set(
         self, entity_type: str, entity_id: str, title: str, images: Mapping[str, UUID | None]
@@ -144,12 +153,18 @@ class MediaUses:
             return existing.id, False
         image = await _processed(data)
         key = _new_key(image)
+        self._loaded.append(key)
         await self.storage.put(key, image.data, image.mime_type)
         values = {"id": media_id, "filename": filename, "default_alt": default_alt}
         media = await self.repo.insert_if_new(_row(image, key, sha256, created_at=now, **values))
         if media is None:  # uploaded in the admin panel at this very moment
             raise ConflictError
         return media.id, True
+
+    async def discard_loaded(self) -> None:
+        """Remove the files `load` stored, when its transaction is not going to be saved."""
+        for key in self._loaded:
+            await _discard(self.storage, key)
 
     async def public_images(self, ids: Collection[UUID]) -> dict[UUID, PublicImageOut]:
         """The images as visitors see them, with their default text."""
@@ -256,25 +271,18 @@ class MediaService:
                 await self._record(admin, "media.upload", media.id, meta)
                 await self.session.flush()
         except Exception:
-            await self._discard(key)
+            await _discard(self.storage, key)
             raise
         if media is not None:
             # If this fails the record may still be saved, so the file stays: one too many
             # harms nothing, one too few is a broken picture.
             await self.session.commit()
         else:  # the same file was uploaded at the same moment
-            await self._discard(key)
+            await _discard(self.storage, key)
             media = await self.repo.by_upload(sha256)
             if media is None:
                 raise ConflictError
         return (await self._out([media]))[0]
-
-    async def _discard(self, key: str) -> None:
-        """Best effort: a file without a record costs a little space and harms nothing."""
-        try:
-            await self.storage.delete(key)
-        except Exception as error:  # noqa: BLE001
-            logger.warning("media_file_left_behind", error=type(error).__name__)
 
     async def _locked(self, media_id: UUID) -> Media:
         media = await self.repo.locked(media_id)

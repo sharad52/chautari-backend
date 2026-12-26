@@ -239,6 +239,43 @@ async def test_an_old_address_finds_the_item(world: World, kind: str) -> None:
     assert (await read(world, f"{kind}/{item['slug']}"))["slug"] == "a-new-address"
 
 
+@pytest.mark.parametrize("kind", ["destinations", "packages", "guides", "pages"])
+async def test_a_draft_does_not_take_an_old_address_from_a_live_item(
+    world: World, kind: str
+) -> None:
+    live = await world.add(kind, publish=True)
+    old = live["slug"]
+    await world.change(kind, live, slug="a-new-address")
+    draft = await world.add(kind, slug=old)
+    assert (await read(world, f"{kind}/{old}"))["slug"] == "a-new-address"
+    draft = (await world.change(kind, draft, slug="given-up")).json()
+    assert (await read(world, f"{kind}/{old}"))["slug"] == "a-new-address"
+    draft = (await world.change(kind, draft, slug=old)).json()
+    await world.act(kind, draft, "publish")  # now the address is its own
+    assert (await read(world, f"{kind}/{old}"))["id" if kind != "pages" else "slug"] == (
+        draft["id"] if kind != "pages" else old
+    )
+
+
+@pytest.mark.parametrize("kind", ["destinations", "packages", "guides"])
+async def test_a_withdrawn_item_does_not_take_one_either(world: World, kind: str) -> None:
+    live = await world.add(kind, publish=True)
+    old = live["slug"]
+    await world.change(kind, live, slug="a-new-address")
+    other = await world.act(kind, await world.add(kind, publish=True), "unpublish")
+    other = (await world.change(kind, other, slug=old)).json()
+    assert (await world.change(kind, other, slug="elsewhere")).status_code == 200
+    assert (await read(world, f"{kind}/{old}"))["id"] == live["id"]
+
+
+@pytest.mark.parametrize("kind", ["destinations", "packages", "guides", "testimonials"])
+async def test_a_page_far_past_the_end_is_empty(world: World, kind: str) -> None:
+    await world.add(kind, publish=True)
+    for page in (2, 10**20):
+        found = await read(world, kind, page=page)
+        assert (found["items"], found["total"]) == ([], 1)
+
+
 async def test_an_address_that_cannot_exist_is_404(world: World) -> None:
     for kind in ("destinations", "packages", "guides", "pages"):
         for slug in ("nothing-here", "Upper", "%00", "x" * 300, "a%20b"):
@@ -478,7 +515,8 @@ def counted(world: World) -> Iterator[list[str]]:
     def note(*args: Any) -> None:
         seen.append(args[2])
 
-    engine = world.api.db.engine.sync_engine
+    app = world.api.client._transport.app  # type: ignore[attr-defined]
+    engine = app.state.db.engine.sync_engine  # the one that answers requests
     event.listen(engine, "before_cursor_execute", note)
     try:
         yield seen
@@ -489,7 +527,8 @@ def counted(world: World) -> Iterator[list[str]]:
 async def test_a_longer_list_needs_no_more_queries(world: World, trip: dict[str, Any]) -> None:
     async def queries() -> dict[str, int]:
         used = {}
-        for path in ("destinations", "packages", "guides", "testimonials", "sitemap"):
+        details = [f"{kind}s/{trip[kind]['slug']}" for kind in ("destination", "package", "guide")]
+        for path in ("destinations", "packages", "guides", "testimonials", "sitemap", *details):
             with counted(world) as seen:
                 await read(world, path)
             used[path] = len(seen)
@@ -499,9 +538,15 @@ async def test_a_longer_list_needs_no_more_queries(world: World, trip: dict[str,
     await add_date(world, trip["package"], 3)
     before = await queries()
     for _ in range(3):
-        guide = await world.add("guides", publish=True)
-        package = await world.add("packages", publish=True, guideIds=[guide["id"]])
+        place, route = trip["destination"]["id"], trip["route"]["id"]
+        guide = await world.add("guides", publish=True, destinationIds=[place])
+        guides = [guide["id"], trip["guide"]["id"]]
+        await world.add(
+            "packages", publish=True, destinationId=place, routeId=route, guideIds=guides
+        )
+        package = await world.add("packages", publish=True, guideIds=guides)
         await add_date(world, package, 3)
         await world.add("testimonials", publish=True, destinationId=package["destinationId"])
     assert await queries() == before
-    assert max(before.values()) <= 12
+    assert min(before.values()) > 0
+    assert max(before.values()) <= 16

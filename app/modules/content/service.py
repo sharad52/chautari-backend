@@ -212,7 +212,8 @@ class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
             raise
         await self.save_links(item, values)
         if slug != old_slug:
-            await self.repo.free_old_slug(self.entity, slug)
+            if item.status == "published":
+                await self.repo.free_old_slug(self.entity, slug)
             if item.published_at is not None and old_slug is not None:
                 await self.repo.remember_slug(self.entity, old_slug, item.id)
         title = getattr(item, self.title)
@@ -253,6 +254,10 @@ class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
         after = await self.one(item)
         await self.session.commit()
         return after
+
+    async def take_turn(self) -> None:
+        """For `load`: nobody else changes content until the transaction ends."""
+        await self.repo.take_turn()
 
     async def load(self, item_id: UUID, body: RequestModel) -> None:
         """Save an item of the starting content (app/seed.py), published and with its own
@@ -300,6 +305,9 @@ class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
             if problems:
                 raise ValidationFailedError(code=ErrorCode.UNPUBLISHED_DEPENDENCY, fields=problems)
             await self._refuse_unpublished(await self.refs(item))
+            slug: Any = getattr(item, "slug", None)
+            if slug is not None:  # until now it may have led to another item
+                await self.repo.free_old_slug(self.entity, slug)
         if action == "archive":
             for condition in self.published_users(item):
                 if await self.repo.exists(condition):
