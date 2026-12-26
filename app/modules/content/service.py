@@ -3,8 +3,8 @@
 A content type subclasses `ContentService` and says what is its own: how an item is
 shown, what it points at, which images it uses. Each public method is one transaction.
 
-Locks are taken in one direction, so two changes cannot block each other: first the item
-itself, then what it points at (packages -> destinations and guides -> routes).
+Changes to content take turns (`ContentRepository.take_turn`), so that two of them never
+wait for each other. The row locks are for everyone else who relies on an item.
 """
 
 from abc import ABC, abstractmethod
@@ -78,11 +78,12 @@ class Ref:
 
 
 # PostgreSQL's codes for what an IntegrityError was about.
-_FOREIGN_KEY, _UNIQUE = "23503", "23505"
+# ON DELETE RESTRICT has its own code (23001) since version 18.
+_FOREIGN_KEY, _UNIQUE = ("23503", "23001"), ("23505",)
 
 
-def _violates(error: IntegrityError, code: str) -> bool:
-    return getattr(error.orig, "sqlstate", None) == code
+def _violates(error: IntegrityError, codes: tuple[str, ...]) -> bool:
+    return getattr(error.orig, "sqlstate", None) in codes
 
 
 def _slug_taken() -> ConflictError:
@@ -200,8 +201,10 @@ class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
         except IntegrityError as error:  # someone else was faster
             if _violates(error, _UNIQUE):
                 raise _slug_taken() from None
-            if _violates(error, _FOREIGN_KEY):
-                raise ConflictError(code=ErrorCode.IN_USE) from None
+            if _violates(error, _FOREIGN_KEY):  # only a route can: it moves while in use
+                message = "A destination or a package uses this route."
+                fields = [FieldError(path="destinationId", code="in_use", message=message)]
+                raise ConflictError(code=ErrorCode.IN_USE, fields=fields) from None
             raise
         await self.save_links(item, values)
         if slug != old_slug:
@@ -239,6 +242,7 @@ class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
             raise ValidationFailedError(code=ErrorCode.UNPUBLISHED_DEPENDENCY, fields=fields)
 
     async def create(self, editor: Editor, body: RequestModel) -> Out:
+        await self.repo.take_turn()
         item = self.model(**new_content(self.clock.now(), editor.id))
         await self._apply(item, {name: getattr(body, name) for name in type(body).model_fields})
         await editor.record(self.audit, "create", (self.entity, item.id))
@@ -248,6 +252,7 @@ class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
 
     async def update(self, editor: Editor, item_id: UUID, body: RequestModel) -> Out:
         """Only the fields that were sent. A published item changes for visitors at once."""
+        await self.repo.take_turn()
         item = await self._locked(item_id)
         before = await self._json(item)
         check_version(item, cast("Any", body).version, lambda: before)
@@ -268,6 +273,7 @@ class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
     async def set_status(
         self, editor: Editor, item_id: UUID, action: StatusAction, version: int
     ) -> Out:
+        await self.repo.take_turn()
         item = await self._locked(item_id)
         before = await self._json(item)
         check_version(item, version, lambda: before)
@@ -289,6 +295,7 @@ class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
 
     async def delete(self, editor: Editor, item_id: UUID) -> None:
         """Only an item visitors never saw and nothing points at (CI-07)."""
+        await self.repo.take_turn()
         item = await self._locked(item_id)
         if item.published_at is not None:
             raise ConflictError(code=ErrorCode.IN_USE)

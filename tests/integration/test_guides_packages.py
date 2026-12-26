@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.ids import new_id
+from app.modules.content.repository import ContentRepository
 from tests.integration.content_data import audit_entries, make_media, media_uses, problem
 from tests.integration.content_world import World, days
 
@@ -223,3 +224,41 @@ async def test_filters_and_sorts(world: World) -> None:
     ):
         found = (await world.call("GET", path, **params)).json()
         assert [item["id"] for item in found["items"]] == [e["id"] for e in expected], params
+
+
+@pytest.mark.parametrize(
+    ("kind", "change"),
+    [("routes", "slug"), ("routes", "name"), ("guides", "slug"), ("destinations", "slug")],
+)
+async def test_two_saves_that_overlap_both_succeed(
+    world: World, monkeypatch: pytest.MonkeyPatch, kind: str, change: str
+) -> None:
+    """One item takes another while the address of that one changes. The pause makes them
+    overlap; without care the database ends one of them as a deadlock."""
+    save = ContentRepository.save
+
+    async def slowly(self: ContentRepository[Any], item: Any) -> None:
+        await asyncio.sleep(0.2)
+        await save(self, item)
+
+    if kind == "destinations":
+        route = await world.add("routes", publish=True)
+        user_kind, user = "destinations", await world.get("destinations", route["destinationId"])
+        user = await world.act("destinations", user, "publish")
+        taken, link = route, {"referenceRouteId": route["id"], "slug": "a-new-address"}
+        kind = "routes"
+    else:
+        user_kind, user = "packages", await world.add("packages", publish=True)
+        if kind == "routes":
+            taken = await world.add("routes", publish=True, destinationId=user["destinationId"])
+            link = {"routeId": taken["id"]}
+        else:
+            taken = await world.add("guides", publish=True)
+            link = {"guideIds": [taken["id"]]}
+    monkeypatch.setattr(ContentRepository, "save", slowly)
+    results = await asyncio.gather(
+        world.change(user_kind, user, **link),
+        world.change(kind, taken, **{change: "another-name"}),
+        return_exceptions=True,
+    )
+    assert [getattr(r, "status_code", r) for r in results] == [200, 200]

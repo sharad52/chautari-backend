@@ -109,7 +109,7 @@ async def test_the_reference_route_is_one_of_the_destination(world: World) -> No
                 {"route": other["id"], "id": place["id"]},
             )
     moved = await world.change("routes", route, destinationId=other["destinationId"])
-    assert problem(moved)[:2] == (409, "in_use")
+    assert problem(moved) == (409, "in_use", ["destinationId"])
 
 
 async def test_publishing_needs_a_published_route(world: World) -> None:

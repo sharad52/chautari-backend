@@ -12,11 +12,20 @@ from sqlalchemy.orm import InstrumentedAttribute
 from app.core.content import ContentColumns
 from app.modules.content.models import OldSlug
 
+# Any number no other advisory lock uses.
+_CONTENT_CHANGES = 20_261_226
+
 
 class ContentRepository[Model: ContentColumns]:
     def __init__(self, session: AsyncSession, model: type[Model]) -> None:
         self.session = session
         self.model = model
+
+    async def take_turn(self) -> None:
+        """One change to content at a time, until the transaction ends. Changing an address
+        needs a stronger lock on the item than those who point at it leave room for: two
+        saves would each wait for the other, and the database would end one of them."""
+        await self.session.execute(select(func.pg_advisory_xact_lock(_CONTENT_CHANGES)))
 
     async def by_id(self, item_id: UUID) -> Model | None:
         return await self.session.get(self.model, item_id)
