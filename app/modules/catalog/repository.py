@@ -84,6 +84,17 @@ class CatalogRepository:
         )
         return await self.session.scalar(query)
 
+    async def page_slugs(self, departure_id: UUID) -> tuple[str, str] | None:
+        """The slugs of the package and the destination of a date."""
+        query = (
+            select(Package.slug, Destination.slug)
+            .join(Departure, Departure.package_id == Package.id)
+            .join(Destination, Package.destination_id == Destination.id)
+            .where(Departure.id == departure_id)
+        )
+        found = (await self.session.execute(query)).one_or_none()
+        return (found[0], found[1]) if found else None
+
     async def departure(self, departure_id: UUID) -> Departure | None:
         return await self.session.get(Departure, departure_id)
 

@@ -134,3 +134,18 @@ def test_reads_env_variable_names_from_env_example(monkeypatch: pytest.MonkeyPat
 def test_production_serves_files_over_https_only() -> None:
     with pytest.raises(ValidationError, match="S3_PUBLIC_URL"):
         production_settings(s3_public_url="http://media.example.com")
+
+
+def test_the_page_refresh_needs_https_and_a_secret() -> None:
+    url, secret = "https://site.example/api/revalidate", "r" * 32
+    assert make_settings().revalidate_url == ""
+    make_settings(revalidate_url=url, revalidate_secret=secret)
+    for wrong in (
+        {"revalidate_url": "http://site.example/api/revalidate", "revalidate_secret": secret},
+        {"revalidate_url": url},
+        {"revalidate_url": url, "revalidate_secret": "short"},
+        {"revalidate_url": url, "revalidate_secret": "change-me" * 5},
+    ):
+        with pytest.raises(ValidationError, match="REVALIDATE_"):
+            make_settings(**wrong)
+    make_settings(app_env="development", revalidate_url="http://localhost:3000/api/revalidate")

@@ -14,6 +14,7 @@ from app.core.clock import Clock
 from app.core.errors import ConflictError
 from app.modules.audit.service import SYSTEM, Actor, AuditService, Change
 from app.modules.bookings.models import BOOKED_STATUSES, HELD_STATUS, Booking
+from app.modules.bookings.refresh import refresh_pages_of
 from app.modules.bookings.repository import BookingRepository
 from app.modules.catalog.models import Departure
 from app.modules.catalog.seats import SeatService, SeatState
@@ -56,10 +57,19 @@ class StatusChanger:
     """The only code that changes the status of a booking."""
 
     def __init__(self, session: AsyncSession, clock: Clock) -> None:
+        self.session = session
         self.clock = clock
         self.repo = BookingRepository(session)
         self.seats = SeatService(session, clock)
         self.audit = AuditService(session, clock)
+
+    async def move_seats(
+        self, date: Departure, people: int, old: SeatState, new: SeatState
+    ) -> None:
+        """The date is locked."""
+        await self.seats.move(date, people, old, new)
+        if SeatState.NONE in {old, new}:  # otherwise as many are left as before
+            await refresh_pages_of(self.session, date.id)
 
     async def change(
         self,
@@ -73,7 +83,7 @@ class StatusChanger:
         old = booking.status
         if _MOVES.get((old, status)) != actor.type:
             raise ConflictError
-        await self.seats.move(date, booking.people, seat_state(old), seat_state(status))
+        await self.move_seats(date, booking.people, seat_state(old), seat_state(status))
         booking.status = status
         if status != HELD_STATUS:
             booking.hold_expires_at = None

@@ -75,6 +75,11 @@ class SeatService:
             raise _refused("people", "below_group_minimum", message)
         return date
 
+    async def pages(self, departure_id: UUID) -> list[str]:
+        """The public pages that show the seats left on this date."""
+        found = await self.repo.page_slugs(departure_id)
+        return [f"/packages/{found[0]}", f"/destinations/{found[1]}"] if found else []
+
     async def move(self, date: Departure, people: int, old: SeatState, new: SeatState) -> None:
         """Count a booking's seats differently. `date` is locked. The version stays: a
         booking must not get in the way of an admin who is editing the date."""

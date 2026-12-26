@@ -91,6 +91,10 @@ class Settings(BaseSettings):
     # Where the test provider for development runs.
     mock_checkout_url: str = "https://checkout.localhost"
 
+    # Ask the frontend to make its public pages again when seats change. Empty: switched off.
+    revalidate_url: str = ""
+    revalidate_secret: SecretStr = SecretStr("")
+
     @field_validator("log_level")
     @classmethod
     def _upper_log_level(cls, value: str) -> str:
@@ -150,6 +154,14 @@ class Settings(BaseSettings):
             problems.append("PAYMENT_PROVIDER=mock is not allowed in production")
         if self.is_production and not self.s3_public_url.startswith("https://"):
             problems.append("S3_PUBLIC_URL must be an https:// address in production")
+        if self.revalidate_url:
+            shared = self.revalidate_secret.get_secret_value()
+            if not self.revalidate_url.startswith("https://"):
+                problems.append("REVALIDATE_URL must be an https:// address")
+            if len(shared) < MIN_SHARED_SECRET_LENGTH or PLACEHOLDER_MARKER in shared.lower():
+                problems.append(
+                    f"REVALIDATE_SECRET must be at least {MIN_SHARED_SECRET_LENGTH} characters"
+                )
         if self.is_production and self.smtp_security == "none":
             problems.append("SMTP_SECURITY=none is not allowed in production")
         return problems

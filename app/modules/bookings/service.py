@@ -128,7 +128,7 @@ class BookingService:
             version=1,
         )
         await self.repo.add_booking(booking)
-        await self.seats.move(date, booking.people, SeatState.NONE, SeatState.HELD)
+        await self.statuses.move_seats(date, booking.people, SeatState.NONE, SeatState.HELD)
         return booking
 
     async def _free_number(self) -> str:
