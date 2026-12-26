@@ -104,6 +104,10 @@ check: ## Lint, format check, type check and tests, run at the same time
 		test-integration-1 test-integration-2
 	@$(MAKE) --no-print-directory coverage
 
+.PHONY: e2e
+e2e: ## Run the frontend's end-to-end tests against this backend: make e2e args="--part 1/2"
+	$(UV) run python -m tests.e2e.run $(args)
+
 audit: ## Check locked dependencies for known vulnerabilities
 	@req=$$(mktemp); trap 'rm -f "$$req"' EXIT; \
 	$(UV) export --frozen --all-groups --no-emit-project --format requirements-txt -o "$$req" >/dev/null; \

@@ -287,11 +287,12 @@ async def test_an_address_that_cannot_exist_is_404(world: World) -> None:
 
 async def test_which_dates_are_shown(world: World, trip: dict[str, Any]) -> None:
     package = trip["package"]
-    past, full, held, gone = [await add_date(world, package, n) for n in (1, 2, 3, 4)]
+    old, past, full, held, gone = [await add_date(world, package, n) for n in (1, 2, 3, 4, 5)]
     await add_date(world, package, 6)
     async with world.api.db.engine.begin() as conn:
         for what, item in (
-            (f"start_date = '{day(world, -1)}'", past),
+            (f"start_date = '{day(world, -31)}'", old),
+            (f"start_date = '{day(world, -30)}'", past),
             ("seats_booked = 8", full),
             ("seats_booked = 5, seats_held = 3", held),
             ("status = 'cancelled'", gone),
@@ -301,7 +302,10 @@ async def test_which_dates_are_shown(world: World, trip: dict[str, Any]) -> None
                 {"id": item},
             )
     found = (await read(world, f"packages/{package['slug']}"))["departures"]
+    # The page shows recent ones as "Departed"; the date says so, not the status.
+    assert found[0]["startDate"] == day(world, -30)
     assert [(item["status"], item["seatsLeft"]) for item in found] == [
+        ("open", 8),
         ("sold_out", 0),
         ("sold_out", 0),
         ("cancelled", 8),

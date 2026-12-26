@@ -129,7 +129,9 @@ class LoginIn(RequestModel):
 
 
 class RefreshIn(RequestModel):
-    refresh_token: Token
+    # Of any shape: the frontend knows only a 401 as "signed out", so a damaged cookie must
+    # not give a 422.
+    refresh_token: str
 
 
 class TokenPairOut(ResponseModel):

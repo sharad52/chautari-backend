@@ -298,3 +298,13 @@ async def test_exactly_one_of_password_and_code(
 ) -> None:
     response = await reauth(api, enrolled_admin.access_token, **body)
     assert refused(response) == (422, "validation")
+
+
+@pytest.mark.parametrize("area", ["/api/v1/auth", AUTH])
+@pytest.mark.parametrize("token", ["", "revoked-refresh-token", "x" * 600])
+async def test_a_refresh_token_of_any_shape_gives_401(api: Api, area: str, token: str) -> None:
+    """A damaged or old cookie must lead to the login page. The frontend knows only a 401 as
+    "signed out"; anything else is an error page that comes back until the cookie is gone."""
+    for path in ("refresh", "logout"):
+        answer = await api.client.post(f"{area}/{path}", json={"refreshToken": token})
+        assert refused(answer) == (401, "unauthorized")

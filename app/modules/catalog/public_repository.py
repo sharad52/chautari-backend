@@ -3,7 +3,7 @@ for a package also that its destination and route are published (AC-05)."""
 
 from collections import defaultdict
 from collections.abc import Collection, Sequence
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
@@ -49,6 +49,10 @@ _MODEL: dict[Entity, Any] = {"destination": Destination, "guide": Guide, "packag
 _SEATS_LEFT = Departure.seats_total - Departure.seats_booked - Departure.seats_held
 # Prices are at most this; it also keeps a huge budget inside the column's type.
 _HIGHEST_PRICE = 100_000_000
+
+
+# How long a package page still shows a date that has left.
+DEPARTED = timedelta(days=30)
 
 
 class PublicCatalogRepository:
@@ -279,9 +283,10 @@ class PublicCatalogRepository:
         return list(rows)
 
     async def departures(self, package_id: UUID, today: date) -> list[Departure]:
+        """Also those that left recently: the page shows them as "Departed"."""
         rows = await self.session.scalars(
             select(Departure)
-            .where(Departure.package_id == package_id, Departure.start_date >= today)
+            .where(Departure.package_id == package_id, Departure.start_date >= today - DEPARTED)
             .order_by(Departure.start_date)
         )
         return list(rows)
