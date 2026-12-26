@@ -10,6 +10,7 @@ wait for each other. The row locks are for everyone else who relies on an item.
 from abc import ABC, abstractmethod
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, ClassVar, cast
 from uuid import UUID
 
@@ -90,6 +91,14 @@ def _slug_taken() -> ConflictError:
     message = "This address is already used."
     fields = [FieldError(path="slug", code="slug_taken", message=message)]
     return ConflictError(code=ErrorCode.SLUG_TAKEN, fields=fields)
+
+
+@dataclass(frozen=True)
+class Draft:
+    entity: str
+    id: UUID
+    title: str
+    updated_at: datetime
 
 
 class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
@@ -269,6 +278,13 @@ class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
             **new_content(now, None) | {"id": item_id} | shown
         )
         await self._apply(item, {name: getattr(body, name) for name in type(body).model_fields})
+
+    async def newest_drafts(self, limit: int) -> list[Draft]:
+        """What is not published yet, for the dashboard."""
+        return [
+            Draft(self.entity, item.id, getattr(item, self.title), item.updated_at)
+            for item in await self.repo.newest_drafts(limit)
+        ]
 
     async def exists_any(self, ids: Collection[UUID]) -> bool:
         return await self.repo.exists(self.model.id.in_(ids))

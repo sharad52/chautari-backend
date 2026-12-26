@@ -1,6 +1,7 @@
 """The only place that queries the booking tables."""
 
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -42,6 +43,15 @@ def _shown_as(status: PaymentStatusValue, now: datetime) -> ColumnElement[bool]:
     if status == "cancelled":
         return or_(Payment.status == status, over)
     return and_(Payment.status == status, ~over)
+
+
+@dataclass(frozen=True)
+class Waiting:
+    """How many bookings the owner should look at."""
+
+    to_confirm: int
+    to_cancel: int
+    failed_payments: int
 
 
 _FORGOTTEN = "deleted@deleted.invalid"
@@ -169,6 +179,31 @@ class BookingRepository:
         query = select(Booking).where(*wanted).order_by(*ordering(filters.sort, _SORTS))
         rows = await self.session.scalars(query.offset(filters.offset).limit(filters.page_size))
         return rows.all(), total or 0
+
+    async def waiting(self, now: datetime) -> Waiting:
+        last_payment = (
+            select(Payment.status)
+            .where(Payment.booking_id == Booking.id)
+            .order_by(Payment.created_at.desc(), Payment.id.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+        held = and_(Booking.status == HELD_STATUS, Booking.hold_expires_at > now)
+        failed = and_(held, last_payment == "failed")
+        row = (
+            await self.session.execute(
+                select(
+                    func.count().filter(Booking.status == "pending_confirmation"),
+                    func.count().filter(Booking.status == "cancellation_requested"),
+                    func.count().filter(failed),
+                ).where(
+                    Booking.status.in_(
+                        ("pending_confirmation", "cancellation_requested", HELD_STATUS)
+                    )
+                )
+            )
+        ).one()
+        return Waiting(*row)
 
     async def counts_of(self, visitor_ids: Collection[UUID]) -> dict[UUID, int]:
         query = (

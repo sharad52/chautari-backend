@@ -18,7 +18,7 @@ from app.modules.admins.service import actor_of
 from app.modules.bookings.emails import BOOKING_DECIDED, REFUND_DECIDED
 from app.modules.bookings.holds import StatusChanger, moves_of
 from app.modules.bookings.models import Booking, Payment
-from app.modules.bookings.repository import BookingRepository
+from app.modules.bookings.repository import BookingRepository, Waiting
 from app.modules.bookings.schemas import (
     AdminBookingFilters,
     AdminBookingOut,
@@ -40,6 +40,9 @@ class AdminBookingService:
     async def list(self, filters: AdminBookingFilters) -> tuple[Sequence[AdminBookingOut], int]:
         found, total = await self.repo.admin_page(filters, self.clock.now())
         return await self._show_all(found), total
+
+    async def waiting(self) -> Waiting:
+        return await self.repo.waiting(self.clock.now())
 
     async def get(self, booking_id: UUID) -> AdminBookingOut:
         return await self._show(await self._booking(booking_id))

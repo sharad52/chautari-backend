@@ -35,6 +35,7 @@ from app.modules.bookings.provider import build_provider
 from app.modules.bookings.router import router as bookings_router
 from app.modules.catalog.public_router import public_router as catalog_public_router
 from app.modules.catalog.router import admin_router as catalog_admin_router
+from app.modules.dashboard.router import router as dashboard_router
 from app.modules.editorial.public import public_router as editorial_public_router
 from app.modules.editorial.router import admin_router as editorial_admin_router
 from app.modules.media.router import router as media_router
@@ -59,6 +60,7 @@ def build_api_router() -> APIRouter:
     api.include_router(visitors_router)
     api.include_router(bookings_router)
     api.include_router(payments_router)
+    api.include_router(dashboard_router)
     api.include_router(bookings_admin_router)
     api.include_router(visitors_admin_router)
     api.include_router(admins_router)

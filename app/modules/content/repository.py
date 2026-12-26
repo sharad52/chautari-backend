@@ -108,6 +108,15 @@ class ContentRepository[Model: ContentColumns]:
         )
         return list(rows), total
 
+    async def newest_drafts(self, limit: int) -> list[Model]:
+        rows = await self.session.scalars(
+            select(self.model)
+            .where(self.model.status == "draft")
+            .order_by(self.model.updated_at.desc(), self.model.id.desc())
+            .limit(limit)
+        )
+        return list(rows)
+
     async def exists(self, *conditions: ColumnElement[bool]) -> bool:
         return bool(await self.session.scalar(select(select(1).where(*conditions).exists())))
 

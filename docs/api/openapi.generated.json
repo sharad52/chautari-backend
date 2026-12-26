@@ -2454,6 +2454,29 @@
         "title": "AuditLogPageOut",
         "type": "object"
       },
+      "AwaitingActionOut": {
+        "properties": {
+          "cancellationRequests": {
+            "title": "Cancellationrequests",
+            "type": "integer"
+          },
+          "failedPayments": {
+            "title": "Failedpayments",
+            "type": "integer"
+          },
+          "pendingConfirmation": {
+            "title": "Pendingconfirmation",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pendingConfirmation",
+          "cancellationRequests",
+          "failedPayments"
+        ],
+        "title": "AwaitingActionOut",
+        "type": "object"
+      },
       "BookingIn": {
         "additionalProperties": false,
         "properties": {
@@ -2967,6 +2990,34 @@
         "title": "CreditOut",
         "type": "object"
       },
+      "DashboardOut": {
+        "properties": {
+          "awaitingAction": {
+            "$ref": "#/components/schemas/AwaitingActionOut"
+          },
+          "drafts": {
+            "items": {
+              "$ref": "#/components/schemas/DraftOut"
+            },
+            "title": "Drafts",
+            "type": "array"
+          },
+          "recentBookings": {
+            "items": {
+              "$ref": "#/components/schemas/AdminBookingOut"
+            },
+            "title": "Recentbookings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "awaitingAction",
+          "recentBookings",
+          "drafts"
+        ],
+        "title": "DashboardOut",
+        "type": "object"
+      },
       "DaysRange": {
         "additionalProperties": false,
         "properties": {
@@ -3412,6 +3463,36 @@
           "version"
         ],
         "title": "DestinationUpdateIn",
+        "type": "object"
+      },
+      "DraftOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "title",
+          "updatedAt"
+        ],
+        "title": "DraftOut",
         "type": "object"
       },
       "EmailIn": {
@@ -8686,6 +8767,27 @@
         "summary": "Change Booking Status",
         "tags": [
           "admin sales"
+        ]
+      }
+    },
+    "/api/v1/admin/dashboard": {
+      "get": {
+        "operationId": "dashboard_api_v1_admin_dashboard_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Dashboard",
+        "tags": [
+          "admin system"
         ]
       }
     },
