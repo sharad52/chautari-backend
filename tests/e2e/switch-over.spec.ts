@@ -103,8 +103,8 @@ test('photos from the bucket load', async ({ page }) => {
   for (const path of ['/', '/destinations', '/destinations/langtang-valley']) {
     await page.goto(path);
     const photos = main(page).locator('img[src*="chautari-media"], img[src*="_next/image"]');
-    expect(await photos.count(), path).toBeGreaterThan(0);
     const photo = photos.first();
+    await expect(photo, path).toBeAttached();
     await photo.scrollIntoViewIfNeeded();
     await expect
       .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth), { message: path })
