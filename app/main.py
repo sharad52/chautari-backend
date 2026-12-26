@@ -30,6 +30,7 @@ from app.core.services import Services, build_services
 from app.modules.admins.router import router as admins_router
 from app.modules.audit.router import router as audit_router
 from app.modules.catalog.router import admin_router as catalog_admin_router
+from app.modules.editorial.router import admin_router as editorial_admin_router
 from app.modules.media.router import router as media_router
 from app.modules.media.service import MAX_FILE_BYTES
 from app.modules.site.router import admin_router as site_admin_router
@@ -53,6 +54,7 @@ def build_api_router() -> APIRouter:
     api.include_router(audit_router)
     api.include_router(media_router)
     api.include_router(catalog_admin_router)
+    api.include_router(editorial_admin_router)
     api.include_router(site_admin_router)
     api.include_router(site_public_router)
     return api

@@ -198,15 +198,28 @@ def largest() -> Image.Image:
     return Image.effect_noise((1000, 800), 30).resize((8000, 5000)).convert("RGB")
 
 
+def fixed_work(picture: Image.Image) -> float:
+    """How long this machine needs for the same work now: about 1.7 s when it is idle."""
+    started = time.perf_counter()
+    encode(picture, "WEBP", method=4)
+    encode(picture, "AVIF", speed=8)
+    return time.perf_counter() - started
+
+
+# On a busy machine everything takes longer, so the limit is a multiple of `fixed_work`:
+# about 8 seconds on an idle one. Normal is 0.4 for JPEG and 2 for the others.
 @pytest.mark.parametrize("fmt", ["JPEG", "WEBP", "AVIF"])
 def test_the_largest_photo_is_made_smaller_well_within_ten_seconds(
     fmt: str, largest: Image.Image
 ) -> None:
     options = {"JPEG": {}, "WEBP": {"method": 0}, "AVIF": {"speed": 10}}[fmt]
     original = encode(largest, fmt, **options)
+    small = largest.resize((2000, 1250))
+    before = fixed_work(small)
     started = time.perf_counter()
     result = process(original)
-    assert time.perf_counter() - started < 8
+    used = time.perf_counter() - started
+    assert used / ((before + fixed_work(small)) / 2) < 4.5
     assert (result.width, result.height) == (4000, 2500)
     assert decode(result.data).size == (4000, 2500)
 

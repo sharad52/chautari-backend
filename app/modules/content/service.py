@@ -8,7 +8,7 @@ wait for each other. The row locks are for everyone else who relies on an item.
 """
 
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar, cast
 from uuid import UUID
@@ -181,6 +181,10 @@ class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
         if item is None:
             raise NotFoundError
         return item
+
+    async def published(self, ids: Collection[UUID]) -> set[UUID]:
+        """The ones among `ids` that visitors can see."""
+        return await self.repo.published(ids) if ids else set()
 
     # ---- writing
 

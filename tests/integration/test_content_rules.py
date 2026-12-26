@@ -18,9 +18,12 @@ KINDS: dict[str, tuple[str, str, list[str]]] = {
     "routes": ("route", "name", ["name", "updatedAt"]),
     "guides": ("guide", "name", ["name", "updatedAt", "experience"]),
     "packages": ("package", "title", ["title", "updatedAt", "duration", "price"]),
+    "pages": ("page", "title", ["title", "updatedAt"]),
+    "faqs": ("faq", "question", ["position", "updatedAt"]),
+    "testimonials": ("testimonial", "authorName", ["tripMonth", "updatedAt"]),
 }
-WITH_SLUG = ["destinations", "routes", "guides", "packages"]
-WITH_SEO = ["destinations", "packages"]
+WITH_SLUG = ["destinations", "routes", "guides", "packages", "pages"]
+WITH_SEO = ["destinations", "packages", "pages"]
 UNKNOWN = str(new_id())
 
 pytestmark = pytest.mark.usefixtures("site")
@@ -193,7 +196,8 @@ async def test_lists(world: World, kind: str) -> None:
     assert await found(q="0% w") == ["Gamma 100% walk"]
     assert await found(q="100_") == []
     assert await found(status="published") == ["alpha trail"]
-    assert await found() == ["alpha trail", "Gamma 100% walk", "Beta trail"]  # last changed first
+    default = {"sort": "-updatedAt"} if kind == "faqs" else {}  # those are in their own order
+    assert await found(**default) == ["alpha trail", "Gamma 100% walk", "Beta trail"]
     for sort in sorts:
         up, down = await found(sort=sort), await found(sort=f"-{sort}")
         assert sorted(up) == sorted(down) == sorted(item[title] for item in items)

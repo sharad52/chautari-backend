@@ -94,6 +94,27 @@ class World:
             "groupSize": {"min": 2, "max": 10},
         }
 
+    async def _pages(self, number: int, _changes: dict[str, Any]) -> dict[str, Any]:
+        return {"slug": f"page-{number}", "title": f"Page {number}", "body": "Some **words**."}
+
+    async def _faqs(self, number: int, _changes: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "question": f"Question number {number}?",
+            "answer": "Yes, every day.",
+            "scope": {"type": "general"},
+            "category": "booking",
+        }
+
+    async def _testimonials(self, number: int, _changes: dict[str, Any]) -> dict[str, Any]:
+        """With consent, so that it can be published."""
+        return {
+            "authorName": f"Anna {number}",
+            "authorCountry": "DE",
+            "quote": "We felt safe the whole way up.",
+            "tripMonth": "2026-10",
+            "consent": {"givenAt": "2026-11-20", "method": "email"},
+        }
+
     async def get(self, kind: str, item_id: str) -> dict[str, Any]:
         found = await self.call("GET", f"{kind}/{item_id}")
         assert found.status_code == 200, found.text

@@ -1,6 +1,6 @@
 """Site settings, regions and the homepage. Each public method is one transaction."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -37,6 +37,8 @@ from app.modules.site.schemas import (
     SiteSettingsFields,
     SiteSettingsIn,
 )
+
+type Published = Callable[[Collection[UUID]], Awaitable[set[UUID]]]
 
 NOT_IN_DATA = {"regions", "version"}
 
@@ -247,7 +249,9 @@ class SiteService:
         await editor.record(self.audit, "reorder", ("homepage", None), changes)
         await self.session.commit()
 
-    async def public_homepage(self) -> list[PublicSectionOut]:
+    async def public_homepage(self, picks: Mapping[str, Published]) -> list[PublicSectionOut]:
+        """`picks`: the lists of chosen items by their field, each with a function that says
+        which are published. The others are left out; an empty list means the usual ones."""
         shown = []
         for section in await self.repo.sections():
             if not section.visible:
@@ -258,6 +262,10 @@ class SiteService:
                 image = (await self.media.public_images({image_id}))[image_id]
                 image = image.model_copy(update={"alt": data["image"]["alt"]})
                 data = data | {"image": image.model_dump(mode="json", by_alias=True)}
+            for field, published in picks.items():
+                if field in data:
+                    seen = await published({UUID(item) for item in data[field]})
+                    data = data | {field: [item for item in data[field] if UUID(item) in seen]}
             shown.append(
                 PublicSectionOut.model_validate(
                     {"type": section.type, "position": section.position, "data": data}

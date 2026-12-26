@@ -23,6 +23,7 @@ from app.modules.catalog.models import (
     Route,
 )
 from app.modules.content.models import OldSlug
+from app.modules.editorial.models import Faq, Page, Testimonial
 from app.modules.media.models import Media, MediaUse
 from app.modules.site.models import HomepageSection, Region, SiteSettings
 from app.modules.visitors.models import (
@@ -41,6 +42,7 @@ __all__ = [
     "AuditLog",
     "Departure",
     "Destination",
+    "Faq",
     "Guide",
     "GuideDestination",
     "HomepageSection",
@@ -50,9 +52,11 @@ __all__ = [
     "OutboxMessage",
     "Package",
     "PackageGuide",
+    "Page",
     "Region",
     "Route",
     "SiteSettings",
+    "Testimonial",
     "Visitor",
     "VisitorActionToken",
     "VisitorSession",

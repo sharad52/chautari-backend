@@ -37,6 +37,24 @@ class ContentRepository[Model: ContentColumns]:
             self.model, item_id, with_for_update={"key_share": True}, populate_existing=True
         )
 
+    async def locked_all(self, ids: Collection[UUID]) -> dict[UUID, Model]:
+        """Those that exist, each locked as by `locked`."""
+        rows = await self.session.scalars(
+            select(self.model)
+            .where(self.model.id.in_(ids))
+            .order_by(self.model.id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        return {item.id: item for item in rows}
+
+    async def published(self, ids: Collection[UUID]) -> set[UUID]:
+        """The ones among `ids` that visitors can see."""
+        query = select(self.model.id).where(
+            self.model.id.in_(ids), self.model.status == "published"
+        )
+        return set(await self.session.scalars(query))
+
     async def statuses(
         self, model: type[ContentColumns], ids: Collection[UUID], *, hold: bool
     ) -> dict[UUID, str]:

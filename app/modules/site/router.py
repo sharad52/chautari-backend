@@ -8,6 +8,9 @@ from app.core.access import Access, declare
 from app.core.db import SessionDep
 from app.modules.admins.editor import EditorDep
 from app.modules.admins.sessions import current_admin
+from app.modules.catalog.service import DestinationService
+from app.modules.content.router import service_of
+from app.modules.editorial.service import FaqService, TestimonialService
 from app.modules.site.schemas import (
     AdminSectionOut,
     AdminSiteSettingsOut,
@@ -73,8 +76,19 @@ async def public_site_settings(service: SiteServiceDep) -> PublicSiteSettingsOut
 
 
 @public_router.get("/homepage")
-async def public_homepage(service: SiteServiceDep) -> list[PublicSectionOut]:
-    return await service.public_homepage()
+async def public_homepage(
+    service: SiteServiceDep,
+    destinations: Annotated[DestinationService, Depends(service_of(DestinationService))],
+    testimonials: Annotated[TestimonialService, Depends(service_of(TestimonialService))],
+    faqs: Annotated[FaqService, Depends(service_of(FaqService))],
+) -> list[PublicSectionOut]:
+    return await service.public_homepage(
+        {
+            "destinationIds": destinations.published,
+            "testimonialIds": testimonials.published,
+            "faqIds": faqs.published,
+        }
+    )
 
 
 @public_router.get("/regions")

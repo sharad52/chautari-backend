@@ -43,6 +43,9 @@ BUILT_PATHS = (
     "/admin/guides",
     "/admin/packages",
     "/admin/departures",
+    "/admin/pages",
+    "/admin/faqs",
+    "/admin/testimonials",
     "/public/site-settings",
     "/public/homepage",
     "/public/regions",
@@ -102,9 +105,9 @@ IN_CONTRACT = operations_of(contract())
 OPERATIONS = {key: value for key, value in IN_CONTRACT.items() if key not in NOT_BUILT}
 
 
-def test_all_66_operations_are_compared_and_nothing_else_is_served() -> None:
+def test_all_85_operations_are_compared_and_nothing_else_is_served() -> None:
     assert set(IN_CONTRACT) >= NOT_BUILT
-    assert len(OPERATIONS) == 66
+    assert len(OPERATIONS) == 85
     assert set(operations_of(served(), "/api/v1")) == set(OPERATIONS)
 
 

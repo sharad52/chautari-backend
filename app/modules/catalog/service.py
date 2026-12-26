@@ -37,6 +37,15 @@ def _other_destination(path: str) -> FieldError:
     return FieldError(path=path, code="mismatch", message="Choose a route of this destination.")
 
 
+def destination_ref(path: str, item_id: UUID) -> Ref:
+    """For content of other modules that points at a destination."""
+    return Ref(path, Destination, item_id, needed=False)
+
+
+def package_ref(path: str, item_id: UUID) -> Ref:
+    return Ref(path, Package, item_id, needed=False)
+
+
 class RouteService(ContentService[Route, AdminRouteOut]):
     entity = "route"
     title = "name"
