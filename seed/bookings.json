@@ -1,0 +1,225 @@
+{
+  "visitors": [
+    {
+      "id": "0193f000-0000-7000-8000-000000000001",
+      "email": "anjali@example.com",
+      "fullName": "Anjali Thapa",
+      "phone": "+9779800000001",
+      "country": "NP"
+    },
+    {
+      "id": "0193f000-0000-7000-8000-000000000002",
+      "email": "tom@example.com",
+      "fullName": "Tom Becker",
+      "phone": "+4915100000002",
+      "country": "DE"
+    }
+  ],
+  "bookings": [
+    {
+      "id": "0193f000-0000-7000-8000-000000000010",
+      "quoteId": "0193f000-0000-7000-8000-000000000020",
+      "bookingNumber": "HST-DEMA22",
+      "visitorId": "0193f000-0000-7000-8000-000000000001",
+      "departureId": "a0e87041-f5f6-4175-9a12-bf0f16c81721",
+      "people": 2,
+      "status": "confirmed",
+      "daysAgo": 60,
+      "leadTraveller": {
+        "fullName": "Anjali Thapa",
+        "email": "anjali@example.com",
+        "phone": "+9779800000001",
+        "country": "NP"
+      },
+      "note": "",
+      "cancelReason": null,
+      "payments": [
+        {
+          "id": "0193f000-0000-7000-8000-000000000101",
+          "status": "succeeded",
+          "failureCode": null
+        }
+      ]
+    },
+    {
+      "id": "0193f000-0000-7000-8000-000000000011",
+      "quoteId": "0193f000-0000-7000-8000-000000000021",
+      "bookingNumber": "HST-DEMA23",
+      "visitorId": "0193f000-0000-7000-8000-000000000001",
+      "departureId": "439af11c-5272-4c84-b739-d19448bf7797",
+      "people": 4,
+      "status": "confirmed",
+      "daysAgo": 20,
+      "leadTraveller": {
+        "fullName": "Anjali Thapa",
+        "email": "anjali@example.com",
+        "phone": "+9779800000001",
+        "country": "NP"
+      },
+      "note": "One of us is vegetarian.",
+      "cancelReason": null,
+      "payments": [
+        {
+          "id": "0193f000-0000-7000-8000-000000000102",
+          "status": "succeeded",
+          "failureCode": null
+        }
+      ]
+    },
+    {
+      "id": "0193f000-0000-7000-8000-000000000012",
+      "quoteId": "0193f000-0000-7000-8000-000000000022",
+      "bookingNumber": "HST-DEMA24",
+      "visitorId": "0193f000-0000-7000-8000-000000000002",
+      "departureId": "11387c3c-8e7c-4914-ab3e-a317cf44dd10",
+      "people": 2,
+      "status": "pending_confirmation",
+      "daysAgo": 1,
+      "leadTraveller": {
+        "fullName": "Tom Becker",
+        "email": "tom@example.com",
+        "phone": "+4915100000002",
+        "country": "DE"
+      },
+      "note": "We arrive in Pokhara the evening before.",
+      "cancelReason": null,
+      "payments": [
+        {
+          "id": "0193f000-0000-7000-8000-000000000103",
+          "status": "succeeded",
+          "failureCode": null
+        }
+      ]
+    },
+    {
+      "id": "0193f000-0000-7000-8000-000000000013",
+      "quoteId": "0193f000-0000-7000-8000-000000000023",
+      "bookingNumber": "HST-DEMA25",
+      "visitorId": "0193f000-0000-7000-8000-000000000001",
+      "departureId": "de92da9c-aca7-487e-b785-6ac409dae5f3",
+      "people": 3,
+      "status": "pending_confirmation",
+      "daysAgo": 2,
+      "leadTraveller": {
+        "fullName": "Anjali Thapa",
+        "email": "anjali@example.com",
+        "phone": "+9779800000001",
+        "country": "NP"
+      },
+      "note": "",
+      "cancelReason": null,
+      "payments": [
+        {
+          "id": "0193f000-0000-7000-8000-000000000104",
+          "status": "failed",
+          "failureCode": "declined"
+        },
+        {
+          "id": "0193f000-0000-7000-8000-000000000105",
+          "status": "succeeded",
+          "failureCode": null
+        }
+      ]
+    },
+    {
+      "id": "0193f000-0000-7000-8000-000000000014",
+      "quoteId": "0193f000-0000-7000-8000-000000000024",
+      "bookingNumber": "HST-DEMA26",
+      "visitorId": "0193f000-0000-7000-8000-000000000002",
+      "departureId": "e9185fc9-7899-4ce2-b9e9-887b421a4125",
+      "people": 2,
+      "status": "cancellation_requested",
+      "daysAgo": 15,
+      "leadTraveller": {
+        "fullName": "Tom Becker",
+        "email": "tom@example.com",
+        "phone": "+4915100000002",
+        "country": "DE"
+      },
+      "note": "",
+      "cancelReason": "My knee needs surgery, so we cannot travel.",
+      "payments": [
+        {
+          "id": "0193f000-0000-7000-8000-000000000106",
+          "status": "succeeded",
+          "failureCode": null
+        }
+      ]
+    },
+    {
+      "id": "0193f000-0000-7000-8000-000000000015",
+      "quoteId": "0193f000-0000-7000-8000-000000000025",
+      "bookingNumber": "HST-DEMA27",
+      "visitorId": "0193f000-0000-7000-8000-000000000001",
+      "departureId": "192ebdc5-599b-4d42-9ee9-4556e477e66c",
+      "people": 2,
+      "status": "cancelled",
+      "daysAgo": 25,
+      "leadTraveller": {
+        "fullName": "Anjali Thapa",
+        "email": "anjali@example.com",
+        "phone": "+9779800000001",
+        "country": "NP"
+      },
+      "note": "",
+      "cancelReason": null,
+      "payments": [
+        {
+          "id": "0193f000-0000-7000-8000-000000000107",
+          "status": "cancelled",
+          "failureCode": "booking_cancelled"
+        }
+      ]
+    },
+    {
+      "id": "0193f000-0000-7000-8000-000000000016",
+      "quoteId": "0193f000-0000-7000-8000-000000000026",
+      "bookingNumber": "HST-DEMA28",
+      "visitorId": "0193f000-0000-7000-8000-000000000002",
+      "departureId": "46e250c0-214e-411f-87a3-f25e8d1f2c56",
+      "people": 6,
+      "status": "declined",
+      "daysAgo": 10,
+      "leadTraveller": {
+        "fullName": "Tom Becker",
+        "email": "tom@example.com",
+        "phone": "+4915100000002",
+        "country": "DE"
+      },
+      "note": "Can we start one day later?",
+      "cancelReason": null,
+      "payments": [
+        {
+          "id": "0193f000-0000-7000-8000-000000000108",
+          "status": "refunded",
+          "failureCode": null
+        }
+      ]
+    },
+    {
+      "id": "0193f000-0000-7000-8000-000000000017",
+      "quoteId": "0193f000-0000-7000-8000-000000000027",
+      "bookingNumber": "HST-DEMA29",
+      "visitorId": "0193f000-0000-7000-8000-000000000001",
+      "departureId": "89d5c378-e8a1-4e38-ac11-9292a92addbe",
+      "people": 2,
+      "status": "expired",
+      "daysAgo": 5,
+      "leadTraveller": {
+        "fullName": "Anjali Thapa",
+        "email": "anjali@example.com",
+        "phone": "+9779800000001",
+        "country": "NP"
+      },
+      "note": "",
+      "cancelReason": null,
+      "payments": [
+        {
+          "id": "0193f000-0000-7000-8000-000000000109",
+          "status": "cancelled",
+          "failureCode": "expired"
+        }
+      ]
+    }
+  ]
+}

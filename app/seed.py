@@ -1,4 +1,5 @@
-"""The starting content: `seed/content.json` and its photos, as the frontend exports them.
+"""The starting content: `seed/content.json` and its photos, as the frontend exports them,
+and our own sample bookings in `seed/bookings.json`.
 
 `chautari seed` loads all of it, for development. `chautari site:init` loads only the
 settings, regions and homepage, which the admin panel can change but not create.
@@ -20,6 +21,7 @@ from app.core.errors import ConflictError
 from app.core.schemas import RequestModel
 from app.core.services import Services
 from app.modules.audit.service import SYSTEM, AuditService, Change
+from app.modules.bookings.samples import Samples, SampleService
 from app.modules.catalog.departures import DepartureService, Seats
 from app.modules.catalog.schemas import DestinationIn, GuideIn, PackageIn, RouteIn
 from app.modules.catalog.service import (
@@ -54,6 +56,7 @@ class SeedService:
         self.guides = GuideService(session, services)
         self.packages = PackageService(session, services)
         self.departures = DepartureService(session, services)
+        self.samples = SampleService(session, services.clock, services.hasher)
 
     async def load(self) -> dict[str, int]:
         """How many of each were loaded; empty when it was all there. What was loaded
@@ -79,17 +82,27 @@ class SeedService:
         catalogue = not await self.destinations.exists_any(
             {UUID(item["id"]) for item in content["destinations"]}
         )
-        if not site and not catalogue:
-            return {}
-        content, photos = await self._with_photos(content, content["media"])
+        counts: dict[str, int] = {}
+        if site or catalogue:
+            content, counts["media"] = await self._with_photos(content, content["media"])
         if site:
             await self._load_site(content)
-        counts = {"media": photos}
         if catalogue:
             counts |= await self._load_catalogue(content)
+        counts |= await self._load_samples()
+        if not counts:
+            return {}
         changes = [Change(name, None, count) for name, count in counts.items()]
         await self.audit.record(SYSTEM, "content.seed", "success", meta=None, changes=changes)
         return counts
+
+    async def _load_samples(self) -> dict[str, int]:
+        file = self.folder / "bookings.json"
+        try:
+            text = await asyncio.to_thread(file.read_text, "utf-8")
+        except FileNotFoundError:  # an export of the frontend alone has none
+            return {}
+        return await self.samples.load(Samples.model_validate_json(text))
 
     async def start_site(self) -> None:
         async with self._photos_only_if_saved():

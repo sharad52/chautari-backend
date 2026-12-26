@@ -28,7 +28,7 @@ class VisitorRepository:
         """Insert a visitor unless the email exists. None when it does."""
         statement = (
             insert(Visitor)
-            .values(id=new_id(), **fields)
+            .values({"id": new_id(), **fields})
             .on_conflict_do_nothing(index_elements=[Visitor.email])
             .returning(Visitor.id)
         )

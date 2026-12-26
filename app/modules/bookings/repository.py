@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.ids import new_id
 from app.core.pagination import ordering
 from app.modules.bookings.models import (
+    BOOKED_STATUSES,
     HELD_STATUS,
     Booking,
     IdempotencyKey,
@@ -122,6 +123,12 @@ class BookingRepository:
         query = select(Booking).where(mine).order_by(*ordering(filters.sort, _SORTS))
         rows = await self.session.scalars(query.offset(filters.offset).limit(filters.page_size))
         return rows.all(), total or 0
+
+    async def booked_people(self, departure_id: UUID) -> int:
+        query = select(func.coalesce(func.sum(Booking.people), 0)).where(
+            Booking.departure_id == departure_id, Booking.status.in_(BOOKED_STATUSES)
+        )
+        return await self.session.scalar(query) or 0
 
     async def hold_ends_of(self, visitor_id: UUID, now: datetime) -> Sequence[datetime]:
         """When the unpaid bookings of a visitor let go of their seats, the soonest first."""

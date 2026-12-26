@@ -23,6 +23,7 @@ from tests.integration.content_data import make_media
 
 FOLDER = Path(__file__).parents[2] / "seed"
 CONTENT: dict[str, Any] = json.loads((FOLDER / "content.json").read_text(encoding="utf-8"))
+SAMPLES: dict[str, Any] = json.loads((FOLDER / "bookings.json").read_text(encoding="utf-8"))
 REGIONS = len(CONTENT["siteSettings"]["regions"])
 HERO = "f8c7eedc-5486-466a-829b-9be92cc59547"
 TABLES = (
@@ -39,6 +40,10 @@ TABLES = (
     "site_settings",
     "homepage_sections",
     "audit_logs",
+    "visitors",
+    "quotes",
+    "bookings",
+    "payments",
 )
 
 
@@ -68,7 +73,8 @@ async def test_every_record_is_loaded(media_api: Api) -> None:
     api = media_api
     counts = await seed(api)
     names = ("media", "routes", "destinations", "guides", "packages", "departures")
-    assert counts == {name: len(CONTENT[name]) for name in names}
+    samples = {"visitors": 2, "bookings": 8}
+    assert counts == {name: len(CONTENT[name]) for name in names} | samples
     for table in names:
         found = await rows(api.db, f"SELECT id::text, version FROM {table}")  # noqa: S608
         assert {row["id"] for row in found} == {item["id"] for item in CONTENT[table]}, table
@@ -162,7 +168,7 @@ async def test_a_second_run_changes_nothing(media_api: Api) -> None:
 
 async def test_two_runs_at_once_load_it_once(media_api: Api) -> None:
     results = await asyncio.gather(seed(media_api), seed(media_api))
-    assert sorted(len(result) for result in results) == [0, 6]
+    assert sorted(len(result) for result in results) == [0, 8]
     assert len(await rows(media_api.db, "SELECT 1 FROM audit_logs")) == 1
 
 

@@ -50,6 +50,10 @@ class SeatService:
             raise NotFoundError
         return departure
 
+    async def package_of(self, date: Departure) -> Package:
+        """Also when visitors cannot see it."""
+        return await self.repo.package_by_id(date.package_id)
+
     async def check(
         self, package: Package, departure_id: UUID, people: int, *, lock: bool
     ) -> Departure:

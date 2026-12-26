@@ -84,6 +84,9 @@ class CatalogRepository:
         )
         return await self.session.scalar(query)
 
+    async def package_by_id(self, package_id: UUID) -> Package:
+        return await self.session.get_one(Package, package_id)
+
     async def page_slugs(self, departure_id: UUID) -> tuple[str, str] | None:
         """The slugs of the package and the destination of a date."""
         query = (

@@ -77,6 +77,9 @@ BookingStatus = Literal[
 ]
 
 
+PaymentStatusValue = Literal["initiated", "pending", "succeeded", "failed", "cancelled", "refunded"]
+
+
 class LeadTravellerOut(ResponseModel):
     full_name: str
     email: str
@@ -98,7 +101,7 @@ class CancellationRequestOut(ResponseModel):
 
 class PaymentStatusOut(ResponseModel):
     id: UUID
-    status: Literal["initiated", "pending", "succeeded", "failed", "cancelled", "refunded"]
+    status: PaymentStatusValue
     amount: MoneyOut
     verified_at: datetime | None
     failure_code: str | None
