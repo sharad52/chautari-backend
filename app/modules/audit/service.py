@@ -25,7 +25,7 @@ from app.modules.audit.schemas import AuditFilters
 
 MAX_STORED_TEXT = 500
 _BOOKKEEPING = frozenset(
-    {"version", "updatedAt", "updatedBy", "publishedAt", "status", "usedBy", "seatsLeft"}
+    {"version", "updatedAt", "updatedBy", "publishedAt", "usedBy", "seatsLeft"}
 )
 _WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
 # Secrets and personal data (F§13): stored as "changed", without the values.

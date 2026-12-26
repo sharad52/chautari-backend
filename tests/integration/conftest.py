@@ -457,6 +457,35 @@ async def enrolled_admin(api: Api) -> EnrolledAdmin:
     return await enrol_admin(api)
 
 
+@pytest.fixture(scope="session")
+def admin_snapshot() -> dict[str, Any]:
+    return {}
+
+
+@pytest.fixture
+async def signed_in_admin(api: Api, admin_snapshot: dict[str, Any]) -> EnrolledAdmin:
+    """An `enrolled_admin` for tests about something else than signing in. The first one
+    goes through the real steps; its rows are put back for the others, which saves two
+    slow password hashes per test. (The clock starts at the same moment in every test.)"""
+    tables = [table for table in Base.metadata.sorted_tables if table.name.startswith("admin_")]
+    if not admin_snapshot:
+        admin_snapshot["admin"] = await enrol_admin(api)
+        async with api.db.engine.connect() as conn:
+            admin_snapshot["rows"] = {
+                table.name: [dict(row) for row in (await conn.execute(select(table))).mappings()]
+                for table in tables
+            }
+    else:
+        async with api.db.engine.begin() as conn:
+            for table in tables:
+                rows = admin_snapshot["rows"][table.name]
+                if rows:
+                    await conn.execute(table.insert(), rows)
+        api.clock.advance(seconds=30)
+    admin: EnrolledAdmin = admin_snapshot["admin"]
+    return admin
+
+
 @pytest.fixture
 async def site(api: Api) -> str:
     """Settings, two regions and the homepage. The hero image's id."""
@@ -466,7 +495,7 @@ async def site(api: Api) -> str:
 
 
 @pytest.fixture
-def world(api: Api, enrolled_admin: EnrolledAdmin) -> "World":
+def world(api: Api, signed_in_admin: EnrolledAdmin) -> "World":
     from tests.integration.content_world import World  # noqa: PLC0415  # it imports this file
 
-    return World(api, enrolled_admin)
+    return World(api, signed_in_admin)

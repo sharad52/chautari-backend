@@ -163,6 +163,8 @@ async def test_cancelling_is_final_and_needs_the_password(world: World) -> None:
     assert item["status"] == "cancelled"
     for status in ("open", "closed"):
         assert problem(await change(world, item, status=status))[:2] == (409, "invalid_state")
+    entry = (await audit_entries(world.api, world.admin, "departure"))[-1]
+    assert entry["changes"] == [{"path": "status", "from": "open", "to": "cancelled"}]
 
 
 async def test_deleting_a_date(world: World) -> None:
