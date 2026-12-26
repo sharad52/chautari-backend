@@ -90,3 +90,97 @@ class Destination(ContentColumns, Base):
     @property
     def typical_days(self) -> dict[str, int]:
         return {"min": self.typical_days_min, "max": self.typical_days_max}
+
+
+class Guide(ContentColumns, Base):
+    __tablename__ = "guides"
+    __table_args__ = (
+        *content_checks(),
+        CheckConstraint("years_experience BETWEEN 0 AND 60", name="experience_in_range"),
+        CheckConstraint(
+            "availability IN ('available', 'limited', 'unavailable')", name="availability_known"
+        ),
+    )
+
+    slug: Mapped[str] = mapped_column(String(80), unique=True)
+    name: Mapped[str] = mapped_column(String(80))
+    photo: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    bio: Mapped[str] = mapped_column(Text)
+    languages: Mapped[list[str]] = mapped_column(JSONB)
+    years_experience: Mapped[int] = mapped_column(Integer)
+    availability: Mapped[str] = mapped_column(String(20))
+    availability_note: Mapped[str] = mapped_column(String(200))
+    # For the admin only, never in a public answer (AC-06).
+    licence_number: Mapped[str | None] = mapped_column(String(40))
+    contact: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class GuideDestination(Base):
+    __tablename__ = "guide_destinations"
+
+    guide_id: Mapped[UUID] = mapped_column(
+        ForeignKey("guides.id", ondelete="CASCADE"), primary_key=True
+    )
+    destination_id: Mapped[UUID] = mapped_column(
+        ForeignKey("destinations.id", ondelete="RESTRICT"), primary_key=True, index=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+
+
+class Package(ContentColumns, Base):
+    __tablename__ = "packages"
+    __table_args__ = (
+        *content_checks(),
+        # The route is one of the package's destination.
+        ForeignKeyConstraint(
+            ["route_id", "destination_id"],
+            ["routes.id", "routes.destination_id"],
+            name="fk_packages_route_id_routes",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("duration_days BETWEEN 1 AND 60", name="duration_in_range"),
+        CheckConstraint("price_amount BETWEEN 1 AND 100000000", name="price_in_range"),
+        CheckConstraint("price_currency IN ('NPR', 'USD')", name="currency_known"),
+        CheckConstraint(
+            "group_min BETWEEN 1 AND group_max AND group_max <= 30", name="group_in_range"
+        ),
+    )
+
+    slug: Mapped[str] = mapped_column(String(80), unique=True)
+    title: Mapped[str] = mapped_column(String(120))
+    destination_id: Mapped[UUID] = mapped_column(
+        ForeignKey("destinations.id", ondelete="RESTRICT"), index=True
+    )
+    route_id: Mapped[UUID] = mapped_column(index=True)
+    duration_days: Mapped[int] = mapped_column(Integer)
+    # Minor units: cents or paisa.
+    price_amount: Mapped[int] = mapped_column(Integer)
+    price_currency: Mapped[str] = mapped_column(String(3))
+    group_min: Mapped[int] = mapped_column(Integer)
+    group_max: Mapped[int] = mapped_column(Integer)
+    included: Mapped[list[str]] = mapped_column(JSONB)
+    not_included: Mapped[list[str]] = mapped_column(JSONB)
+    cancellation_policy: Mapped[str] = mapped_column(Text)
+    cover_image: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    seo: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+    @property
+    def price_per_person(self) -> dict[str, Any]:
+        return {"amount": self.price_amount, "currency": self.price_currency}
+
+    @property
+    def group_size(self) -> dict[str, int]:
+        return {"min": self.group_min, "max": self.group_max}
+
+
+class PackageGuide(Base):
+    __tablename__ = "package_guides"
+
+    package_id: Mapped[UUID] = mapped_column(
+        ForeignKey("packages.id", ondelete="CASCADE"), primary_key=True
+    )
+    guide_id: Mapped[UUID] = mapped_column(
+        ForeignKey("guides.id", ondelete="RESTRICT"), primary_key=True, index=True
+    )
+    # 0 is the lead guide.
+    position: Mapped[int] = mapped_column(Integer)

@@ -22,7 +22,7 @@ async def test_ready_when_database_and_redis_are_up(client: httpx.AsyncClient) -
     assert response.json() == {"status": "ok", "checks": {"database": "ok", "redis": "ok"}}
 
 
-HEAD = "0009"
+HEAD = "0010"
 
 
 async def _current_revision(url: str) -> str | None:

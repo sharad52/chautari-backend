@@ -16,9 +16,11 @@ from tests.integration.content_world import World
 KINDS: dict[str, tuple[str, str, list[str]]] = {
     "destinations": ("destination", "name", ["name", "updatedAt", "popularity"]),
     "routes": ("route", "name", ["name", "updatedAt"]),
+    "guides": ("guide", "name", ["name", "updatedAt", "experience"]),
+    "packages": ("package", "title", ["title", "updatedAt", "duration", "price"]),
 }
-WITH_SLUG = ["destinations", "routes"]
-WITH_SEO = ["destinations"]
+WITH_SLUG = ["destinations", "routes", "guides", "packages"]
+WITH_SEO = ["destinations", "packages"]
 UNKNOWN = str(new_id())
 
 pytestmark = pytest.mark.usefixtures("site")

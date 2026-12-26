@@ -6,16 +6,31 @@ from app.modules.admins.sessions import current_admin
 from app.modules.catalog.schemas import (
     AdminDestinationOut,
     AdminDestinationPageOut,
+    AdminGuideOut,
+    AdminGuidePageOut,
+    AdminPackageOut,
+    AdminPackagePageOut,
     AdminRouteOut,
     AdminRoutePageOut,
     DestinationFilters,
     DestinationIn,
     DestinationUpdateIn,
+    GuideFilters,
+    GuideIn,
+    GuideUpdateIn,
+    PackageFilters,
+    PackageIn,
+    PackageUpdateIn,
     RouteFilters,
     RouteIn,
     RouteUpdateIn,
 )
-from app.modules.catalog.service import DestinationService, RouteService
+from app.modules.catalog.service import (
+    DestinationService,
+    GuideService,
+    PackageService,
+    RouteService,
+)
 from app.modules.content.router import add_content_routes
 
 admin_router = APIRouter(
@@ -41,4 +56,24 @@ add_content_routes(
     update=RouteUpdateIn,
     out=AdminRouteOut,
     page=AdminRoutePageOut,
+)
+add_content_routes(
+    admin_router,
+    "/guides",
+    GuideService,
+    filters=GuideFilters,
+    create=GuideIn,
+    update=GuideUpdateIn,
+    out=AdminGuideOut,
+    page=AdminGuidePageOut,
+)
+add_content_routes(
+    admin_router,
+    "/packages",
+    PackageService,
+    filters=PackageFilters,
+    create=PackageIn,
+    update=PackageUpdateIn,
+    out=AdminPackageOut,
+    page=AdminPackagePageOut,
 )

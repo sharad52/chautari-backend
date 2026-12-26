@@ -257,6 +257,201 @@
         "title": "AdminDestinationPageOut",
         "type": "object"
       },
+      "AdminGuideOut": {
+        "properties": {
+          "availability": {
+            "enum": [
+              "available",
+              "limited",
+              "unavailable"
+            ],
+            "title": "Availability",
+            "type": "string"
+          },
+          "availabilityNote": {
+            "title": "Availabilitynote",
+            "type": "string"
+          },
+          "bio": {
+            "title": "Bio",
+            "type": "string"
+          },
+          "contact": {
+            "$ref": "#/components/schemas/GuideContactIn"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdby"
+          },
+          "destinationIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Destinationids",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
+          },
+          "licenceNumber": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licencenumber"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImageRefIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publishedat"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "published",
+              "archived"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "updatedBy": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedby"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "yearsExperience": {
+            "title": "Yearsexperience",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "version",
+          "createdAt",
+          "updatedAt",
+          "publishedAt",
+          "createdBy",
+          "updatedBy",
+          "slug",
+          "name",
+          "photo",
+          "bio",
+          "languages",
+          "yearsExperience",
+          "destinationIds",
+          "availability",
+          "availabilityNote",
+          "licenceNumber",
+          "contact"
+        ],
+        "title": "AdminGuideOut",
+        "type": "object"
+      },
+      "AdminGuidePageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminGuideOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pageSize": {
+            "title": "Pagesize",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totalPages": {
+            "title": "Totalpages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "totalPages",
+          "items"
+        ],
+        "title": "AdminGuidePageOut",
+        "type": "object"
+      },
       "AdminMeOut": {
         "properties": {
           "absoluteExpiresAt": {
@@ -342,6 +537,220 @@
           "recoveryCodesLeft"
         ],
         "title": "AdminMeOut",
+        "type": "object"
+      },
+      "AdminPackageOut": {
+        "properties": {
+          "bookingCount": {
+            "title": "Bookingcount",
+            "type": "integer"
+          },
+          "cancellationPolicy": {
+            "title": "Cancellationpolicy",
+            "type": "string"
+          },
+          "coverImage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImageRefIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdby"
+          },
+          "destinationId": {
+            "format": "uuid",
+            "title": "Destinationid",
+            "type": "string"
+          },
+          "durationDays": {
+            "title": "Durationdays",
+            "type": "integer"
+          },
+          "groupSize": {
+            "$ref": "#/components/schemas/GroupSize"
+          },
+          "guideIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Guideids",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "included": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Included",
+            "type": "array"
+          },
+          "nextDepartureDate": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextdeparturedate"
+          },
+          "notIncluded": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notincluded",
+            "type": "array"
+          },
+          "pricePerPerson": {
+            "$ref": "#/components/schemas/MoneyOut"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publishedat"
+          },
+          "routeId": {
+            "format": "uuid",
+            "title": "Routeid",
+            "type": "string"
+          },
+          "seo": {
+            "$ref": "#/components/schemas/SeoIn"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "published",
+              "archived"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "updatedBy": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedby"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "version",
+          "createdAt",
+          "updatedAt",
+          "publishedAt",
+          "createdBy",
+          "updatedBy",
+          "slug",
+          "title",
+          "destinationId",
+          "routeId",
+          "guideIds",
+          "durationDays",
+          "pricePerPerson",
+          "groupSize",
+          "included",
+          "notIncluded",
+          "cancellationPolicy",
+          "coverImage",
+          "seo",
+          "nextDepartureDate",
+          "bookingCount"
+        ],
+        "title": "AdminPackageOut",
+        "type": "object"
+      },
+      "AdminPackagePageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPackageOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pageSize": {
+            "title": "Pagesize",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totalPages": {
+            "title": "Totalpages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "totalPages",
+          "items"
+        ],
+        "title": "AdminPackagePageOut",
         "type": "object"
       },
       "AdminRouteOut": {
@@ -1661,6 +2070,270 @@
         "title": "FieldError",
         "type": "object"
       },
+      "GroupSize": {
+        "additionalProperties": false,
+        "properties": {
+          "max": {
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Max",
+            "type": "integer"
+          },
+          "min": {
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Min",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min",
+          "max"
+        ],
+        "title": "GroupSize",
+        "type": "object"
+      },
+      "GuideContactIn": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "pattern": "^\\+[1-9][0-9]{6,14}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "title": "GuideContactIn",
+        "type": "object"
+      },
+      "GuideIn": {
+        "additionalProperties": false,
+        "properties": {
+          "availability": {
+            "enum": [
+              "available",
+              "limited",
+              "unavailable"
+            ],
+            "title": "Availability",
+            "type": "string"
+          },
+          "availabilityNote": {
+            "default": "",
+            "maxLength": 200,
+            "minLength": 0,
+            "title": "Availabilitynote",
+            "type": "string"
+          },
+          "bio": {
+            "default": "",
+            "maxLength": 2000,
+            "minLength": 0,
+            "title": "Bio",
+            "type": "string"
+          },
+          "contact": {
+            "$ref": "#/components/schemas/GuideContactIn"
+          },
+          "destinationIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 0,
+            "title": "Destinationids",
+            "type": "array"
+          },
+          "languages": {
+            "items": {
+              "pattern": "^[a-z]{2}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Languages",
+            "type": "array"
+          },
+          "licenceNumber": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licencenumber"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImageRefIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slug": {
+            "maxLength": 80,
+            "minLength": 3,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug",
+            "type": "string"
+          },
+          "yearsExperience": {
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Yearsexperience",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "languages",
+          "yearsExperience",
+          "availability"
+        ],
+        "title": "GuideIn",
+        "type": "object"
+      },
+      "GuideUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "availability": {
+            "enum": [
+              "available",
+              "limited",
+              "unavailable"
+            ],
+            "title": "Availability",
+            "type": "string"
+          },
+          "availabilityNote": {
+            "default": "",
+            "maxLength": 200,
+            "minLength": 0,
+            "title": "Availabilitynote",
+            "type": "string"
+          },
+          "bio": {
+            "default": "",
+            "maxLength": 2000,
+            "minLength": 0,
+            "title": "Bio",
+            "type": "string"
+          },
+          "contact": {
+            "$ref": "#/components/schemas/GuideContactIn"
+          },
+          "destinationIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 0,
+            "title": "Destinationids",
+            "type": "array"
+          },
+          "languages": {
+            "items": {
+              "pattern": "^[a-z]{2}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Languages",
+            "type": "array"
+          },
+          "licenceNumber": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licencenumber"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImageRefIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slug": {
+            "maxLength": 80,
+            "minLength": 3,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "yearsExperience": {
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Yearsexperience",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "languages",
+          "yearsExperience",
+          "availability",
+          "version"
+        ],
+        "title": "GuideUpdateIn",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2166,6 +2839,214 @@
         "title": "MoneyOut",
         "type": "object"
       },
+      "PackageIn": {
+        "additionalProperties": false,
+        "properties": {
+          "cancellationPolicy": {
+            "default": "",
+            "maxLength": 3000,
+            "minLength": 0,
+            "title": "Cancellationpolicy",
+            "type": "string"
+          },
+          "coverImage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImageRefIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "destinationId": {
+            "format": "uuid",
+            "title": "Destinationid",
+            "type": "string"
+          },
+          "durationDays": {
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Durationdays",
+            "type": "integer"
+          },
+          "groupSize": {
+            "$ref": "#/components/schemas/GroupSize"
+          },
+          "guideIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 0,
+            "title": "Guideids",
+            "type": "array"
+          },
+          "included": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Included",
+            "type": "array"
+          },
+          "notIncluded": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Notincluded",
+            "type": "array"
+          },
+          "pricePerPerson": {
+            "$ref": "#/components/schemas/PriceIn"
+          },
+          "routeId": {
+            "format": "uuid",
+            "title": "Routeid",
+            "type": "string"
+          },
+          "seo": {
+            "$ref": "#/components/schemas/SeoIn"
+          },
+          "slug": {
+            "maxLength": 80,
+            "minLength": 3,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 5,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "destinationId",
+          "routeId",
+          "durationDays",
+          "pricePerPerson",
+          "groupSize"
+        ],
+        "title": "PackageIn",
+        "type": "object"
+      },
+      "PackageUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "cancellationPolicy": {
+            "default": "",
+            "maxLength": 3000,
+            "minLength": 0,
+            "title": "Cancellationpolicy",
+            "type": "string"
+          },
+          "coverImage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImageRefIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "destinationId": {
+            "format": "uuid",
+            "title": "Destinationid",
+            "type": "string"
+          },
+          "durationDays": {
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Durationdays",
+            "type": "integer"
+          },
+          "groupSize": {
+            "$ref": "#/components/schemas/GroupSize"
+          },
+          "guideIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 0,
+            "title": "Guideids",
+            "type": "array"
+          },
+          "included": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Included",
+            "type": "array"
+          },
+          "notIncluded": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Notincluded",
+            "type": "array"
+          },
+          "pricePerPerson": {
+            "$ref": "#/components/schemas/PriceIn"
+          },
+          "routeId": {
+            "format": "uuid",
+            "title": "Routeid",
+            "type": "string"
+          },
+          "seo": {
+            "$ref": "#/components/schemas/SeoIn"
+          },
+          "slug": {
+            "maxLength": 80,
+            "minLength": 3,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 5,
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "destinationId",
+          "routeId",
+          "durationDays",
+          "pricePerPerson",
+          "groupSize",
+          "version"
+        ],
+        "title": "PackageUpdateIn",
+        "type": "object"
+      },
       "PageVideoIn": {
         "additionalProperties": false,
         "description": "Only the YouTube id is stored, never a link.",
@@ -2260,6 +3141,31 @@
           "password"
         ],
         "title": "PasswordConfirmIn",
+        "type": "object"
+      },
+      "PriceIn": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "maximum": 100000000.0,
+            "minimum": 1.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "currency": {
+            "enum": [
+              "NPR",
+              "USD"
+            ],
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "title": "PriceIn",
         "type": "object"
       },
       "Problem": {
@@ -4718,6 +5624,408 @@
         ]
       }
     },
+    "/api/v1/admin/guides": {
+      "get": {
+        "operationId": "list_guides_api_v1_admin_guides_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Pagesize",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "draft",
+                    "published",
+                    "archived"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-updatedAt",
+              "enum": [
+                "name",
+                "-name",
+                "updatedAt",
+                "-updatedAt",
+                "experience",
+                "-experience"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "destinationId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Destinationid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z]{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          },
+          {
+            "in": "query",
+            "name": "availability",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "available",
+                    "limited",
+                    "unavailable"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Availability"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGuidePageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Guides",
+        "tags": [
+          "admin content"
+        ]
+      },
+      "post": {
+        "operationId": "create_guides_api_v1_admin_guides_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuideIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGuideOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Guides",
+        "tags": [
+          "admin content"
+        ]
+      }
+    },
+    "/api/v1/admin/guides/{id}": {
+      "delete": {
+        "operationId": "delete_guides_api_v1_admin_guides__id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Guides",
+        "tags": [
+          "admin content"
+        ]
+      },
+      "get": {
+        "operationId": "get_guides_api_v1_admin_guides__id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGuideOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Guides",
+        "tags": [
+          "admin content"
+        ]
+      },
+      "patch": {
+        "operationId": "update_guides_api_v1_admin_guides__id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuideUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGuideOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Guides",
+        "tags": [
+          "admin content"
+        ]
+      }
+    },
+    "/api/v1/admin/guides/{id}/{action}": {
+      "post": {
+        "operationId": "set_guides_status_api_v1_admin_guides__id___action__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "publish",
+                "unpublish",
+                "archive"
+              ],
+              "title": "Action",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGuideOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Guides Status",
+        "tags": [
+          "admin content"
+        ]
+      }
+    },
     "/api/v1/admin/homepage": {
       "get": {
         "operationId": "get_homepage_api_v1_admin_homepage_get",
@@ -5094,6 +6402,389 @@
           }
         },
         "summary": "Update Media",
+        "tags": [
+          "admin content"
+        ]
+      }
+    },
+    "/api/v1/admin/packages": {
+      "get": {
+        "operationId": "list_packages_api_v1_admin_packages_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Pagesize",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "draft",
+                    "published",
+                    "archived"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-updatedAt",
+              "enum": [
+                "title",
+                "-title",
+                "updatedAt",
+                "-updatedAt",
+                "duration",
+                "-duration",
+                "price",
+                "-price"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "destinationId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Destinationid"
+            }
+          },
+          {
+            "in": "query",
+            "name": "guideId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Guideid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPackagePageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Packages",
+        "tags": [
+          "admin content"
+        ]
+      },
+      "post": {
+        "operationId": "create_packages_api_v1_admin_packages_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPackageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Packages",
+        "tags": [
+          "admin content"
+        ]
+      }
+    },
+    "/api/v1/admin/packages/{id}": {
+      "delete": {
+        "operationId": "delete_packages_api_v1_admin_packages__id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Packages",
+        "tags": [
+          "admin content"
+        ]
+      },
+      "get": {
+        "operationId": "get_packages_api_v1_admin_packages__id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPackageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Packages",
+        "tags": [
+          "admin content"
+        ]
+      },
+      "patch": {
+        "operationId": "update_packages_api_v1_admin_packages__id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackageUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPackageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Packages",
+        "tags": [
+          "admin content"
+        ]
+      }
+    },
+    "/api/v1/admin/packages/{id}/{action}": {
+      "post": {
+        "operationId": "set_packages_status_api_v1_admin_packages__id___action__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "publish",
+                "unpublish",
+                "archive"
+              ],
+              "title": "Action",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPackageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Packages Status",
         "tags": [
           "admin content"
         ]

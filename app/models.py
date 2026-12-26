@@ -13,7 +13,14 @@ from app.modules.admins.models import (
     AdminUser,
 )
 from app.modules.audit.models import AuditLog
-from app.modules.catalog.models import Destination, Route
+from app.modules.catalog.models import (
+    Destination,
+    Guide,
+    GuideDestination,
+    Package,
+    PackageGuide,
+    Route,
+)
 from app.modules.content.models import OldSlug
 from app.modules.media.models import Media, MediaUse
 from app.modules.site.models import HomepageSection, Region, SiteSettings
@@ -32,11 +39,15 @@ __all__ = [
     "AdminUser",
     "AuditLog",
     "Destination",
+    "Guide",
+    "GuideDestination",
     "HomepageSection",
     "Media",
     "MediaUse",
     "OldSlug",
     "OutboxMessage",
+    "Package",
+    "PackageGuide",
     "Region",
     "Route",
     "SiteSettings",

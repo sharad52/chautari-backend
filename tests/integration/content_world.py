@@ -69,6 +69,37 @@ class World:
             "days": days(2),
         }
 
+    async def _guides(self, number: int, _changes: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "slug": f"guide-{number}",
+            "name": f"Guide {number}",
+            "languages": ["ne", "en"],
+            "yearsExperience": 7,
+            "availability": "available",
+        }
+
+    async def _packages(self, number: int, changes: dict[str, Any]) -> dict[str, Any]:
+        """Of a published destination and route, so that it can be published."""
+        place = changes.get("destinationId")
+        place = place or (await self.add("destinations", publish=True))["id"]
+        route = changes.get("routeId")
+        route = route or (await self.add("routes", publish=True, destinationId=place))["id"]
+        return {
+            "slug": f"package-{number}",
+            "title": f"Package {number}",
+            "destinationId": place,
+            "routeId": route,
+            "durationDays": 9,
+            "pricePerPerson": {"amount": 125_000, "currency": "USD"},
+            "groupSize": {"min": 2, "max": 10},
+        }
+
+    async def get(self, kind: str, item_id: str) -> dict[str, Any]:
+        found = await self.call("GET", f"{kind}/{item_id}")
+        assert found.status_code == 200, found.text
+        item: dict[str, Any] = found.json()
+        return item
+
     async def add(self, kind: str, *, publish: bool = False, **changes: Any) -> dict[str, Any]:
         made = await self.call("POST", kind, await self.body(kind, **changes))
         assert made.status_code == 201, made.text

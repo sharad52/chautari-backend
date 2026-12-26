@@ -1,5 +1,6 @@
 """Bodies of the catalogue endpoints, matching docs/api/openapi.yaml."""
 
+from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -8,8 +9,11 @@ from pydantic import Field
 from app.core.content import AdminMetaOut
 from app.core.fields import (
     DaysRange,
+    GroupSize,
     ImageRefIn,
     MoneyOut,
+    Phone,
+    PriceIn,
     SeoIn,
     Slug,
     Version,
@@ -19,7 +23,7 @@ from app.core.fields import (
     unique,
 )
 from app.core.pagination import PageMetaOut
-from app.core.schemas import RequestModel
+from app.core.schemas import Email, RequestModel, SparseModel
 from app.modules.content.schemas import ContentFilters
 
 Difficulty = Literal["easy", "moderate", "challenging", "strenuous"]
@@ -141,3 +145,122 @@ class DestinationFilters(ContentFilters):
     )
     region_id: UUID | None = None
     difficulty: Difficulty | None = None
+
+
+# ---- guides
+
+Availability = Literal["available", "limited", "unavailable"]
+Language = Annotated[str, Field(pattern=r"^[a-z]{2}$")]
+
+
+class GuideContactIn(SparseModel, RequestModel):
+    phone: Phone | None = None
+    email: Email | None = None
+
+
+class GuideIn(RequestModel):
+    slug: Slug
+    name: Name
+    photo: ImageRefIn | None = None
+    bio: Annotated[str, plain_block(0, 2000)] = ""
+    languages: Annotated[list[Language], unique(1, 10)]
+    years_experience: Annotated[int, Field(strict=True, ge=0, le=60)]
+    destination_ids: Annotated[list[UUID], unique(0, 50)] = Field(default_factory=list)
+    availability: Availability
+    availability_note: Annotated[str, plain_block(0, 200)] = ""
+    licence_number: Annotated[str, plain_text(3, 40)] | None = None
+    contact: GuideContactIn = Field(default_factory=GuideContactIn)
+
+
+class GuideUpdateIn(GuideIn):
+    version: Version
+
+
+class AdminGuideOut(AdminMetaOut):
+    slug: str
+    name: str
+    photo: ImageRefIn | None
+    bio: str
+    languages: list[str]
+    years_experience: int
+    destination_ids: list[UUID]
+    availability: Availability
+    availability_note: str
+    licence_number: str | None
+    contact: GuideContactIn
+
+
+class AdminGuidePageOut(PageMetaOut):
+    items: list[AdminGuideOut]
+
+
+class GuideFilters(ContentFilters):
+    sort: Literal["name", "-name", "updatedAt", "-updatedAt", "experience", "-experience"] = (
+        "-updatedAt"
+    )
+    destination_id: UUID | None = None
+    language: Language | None = None
+    availability: Availability | None = None
+
+
+# ---- packages
+
+Line = Annotated[str, plain_text(2, 200)]
+
+
+class PackageIn(RequestModel):
+    slug: Slug
+    title: Annotated[str, plain_text(5, 120)]
+    destination_id: UUID
+    route_id: UUID
+    # The first is the lead guide.
+    guide_ids: Annotated[list[UUID], unique(0, 5)] = Field(default_factory=list)
+    duration_days: Annotated[int, Field(strict=True, ge=1, le=60)]
+    price_per_person: PriceIn
+    group_size: GroupSize
+    included: Annotated[list[Line], Field(max_length=30)] = Field(default_factory=list)
+    not_included: Annotated[list[Line], Field(max_length=30)] = Field(default_factory=list)
+    cancellation_policy: Annotated[str, rich_text(0, 3000)] = ""
+    cover_image: ImageRefIn | None = None
+    seo: SeoIn = Field(default_factory=SeoIn)
+
+
+class PackageUpdateIn(PackageIn):
+    version: Version
+
+
+class AdminPackageOut(AdminMetaOut):
+    slug: str
+    title: str
+    destination_id: UUID
+    route_id: UUID
+    guide_ids: list[UUID]
+    duration_days: int
+    price_per_person: MoneyOut
+    group_size: GroupSize
+    included: list[str]
+    not_included: list[str]
+    cancellation_policy: str
+    cover_image: ImageRefIn | None
+    seo: SeoIn
+    next_departure_date: date | None
+    booking_count: int
+
+
+class AdminPackagePageOut(PageMetaOut):
+    items: list[AdminPackageOut]
+
+
+class PackageFilters(ContentFilters):
+    sort: Literal[
+        "title",
+        "-title",
+        "updatedAt",
+        "-updatedAt",
+        "duration",
+        "-duration",
+        "price",
+        "-price",
+    ] = "-updatedAt"
+    destination_id: UUID | None = None
+    guide_id: UUID | None = None
