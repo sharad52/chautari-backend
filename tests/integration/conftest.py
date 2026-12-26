@@ -9,13 +9,14 @@ import asyncio
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 import httpx
 import pytest
 from alembic import command
 from redis.asyncio import Redis
-from sqlalchemy import text
+from sqlalchemy import Engine, event, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
@@ -33,6 +34,8 @@ from app.core.redis import create_redis
 from app.core.services import Services
 from app.main import create_app
 from tests.backends import (
+    HALF,
+    TEST_SCHEMA,
     UnsafeTestDatabaseError,
     configured_database_url,
     configured_redis_url,
@@ -54,10 +57,19 @@ REDIS_IMAGE = "redis:8.12.2-trixie"
 TEST_RUN_LOCK = 727201
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     for item in items:
         if "/integration/" in str(item.path):
             item.add_marker(pytest.mark.integration)
+    if HALF is not None:  # every other test, so a new test always lands in one of the halves
+        start = {"1": 0, "2": 1}[HALF]
+        config.hook.pytest_deselected(items=items[1 - start :: 2])
+        items[:] = items[start::2]
+
+
+@event.listens_for(Engine, "do_connect")
+def _use_test_schema(_dialect: Any, _record: Any, _args: Any, params: dict[str, Any]) -> None:
+    params.setdefault("server_settings", {})["search_path"] = TEST_SCHEMA
 
 
 @contextmanager
@@ -71,8 +83,9 @@ def _exclusive(url: str) -> Iterator[None]:
             # Exit rather than raise: a traceback would show the URL and its password.
             pytest.exit(f"Cannot connect to {describe(url)}: {type(exc).__name__}", returncode=1)
         try:
-            query = text("SELECT pg_try_advisory_lock(:key)")
-            if not runner.run(connection.scalar(query, {"key": TEST_RUN_LOCK})):
+            query = text("SELECT pg_try_advisory_lock(:key, hashtext(:schema))")
+            lock = {"key": TEST_RUN_LOCK, "schema": TEST_SCHEMA}
+            if not runner.run(connection.scalar(query, lock)):
                 pytest.exit("Another test run is using this database.", returncode=1)
             yield
         finally:
@@ -133,10 +146,19 @@ async def client(integration_settings: Settings) -> AsyncIterator[httpx.AsyncCli
         yield c
 
 
+async def _create_schema(url: str) -> None:
+    engine = create_async_engine(url, poolclass=NullPool)
+    async with engine.begin() as conn:
+        await conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {TEST_SCHEMA}"))
+    await engine.dispose()
+
+
 async def _drop_version_table(url: str) -> None:
     engine = create_async_engine(url, poolclass=NullPool)
     async with engine.begin() as conn:
         await conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+        if TEST_SCHEMA != "public":
+            await conn.execute(text(f"DROP SCHEMA {TEST_SCHEMA}"))  # fails unless empty
     await engine.dispose()
 
 
@@ -145,6 +167,7 @@ def migrated(integration_settings: Settings) -> Iterator[Settings]:
     """The test database on the latest migration, and empty again after the run."""
     url = str(integration_settings.database_url)
     config = alembic_config(url)
+    asyncio.run(_create_schema(url))
     command.downgrade(config, "base")  # whatever an interrupted run left behind
     command.upgrade(config, "head")
     yield integration_settings

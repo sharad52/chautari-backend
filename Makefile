@@ -73,23 +73,28 @@ typecheck: ## Type check (strict)
 	$(UV) run mypy
 
 # Each part keeps its own coverage data, so the parts can run at the same time.
-.PHONY: test-unit test-integration coverage
+.PHONY: test-unit test-integration test-integration-1 test-integration-2 coverage
 test-unit: ## Run the unit tests (no services needed)
 	COVERAGE_FILE=.coverage.unit $(UV) run pytest tests/unit --cov --cov-report=
 
 test-integration: ## Run the integration tests on real PostgreSQL and Redis
-	COVERAGE_FILE=.coverage.integration $(UV) run pytest tests/integration --cov --cov-report=
+	@$(MAKE) --no-print-directory -j2 --output-sync=target test-integration-1 test-integration-2
+
+test-integration-1 test-integration-2: test-integration-%: # one half, on its own schema
+	CHAUTARI_TEST_HALF=$* COVERAGE_FILE=.coverage.integration$* \
+		$(UV) run pytest tests/integration --cov --cov-report=
 
 coverage:
-	$(UV) run coverage combine .coverage.unit .coverage.integration
+	$(UV) run coverage combine .coverage.unit .coverage.integration1 .coverage.integration2
 	$(UV) run coverage report
 
 test: ## Run all tests, with coverage
-	@$(MAKE) --no-print-directory -j2 --output-sync=target test-unit test-integration
+	@$(MAKE) --no-print-directory -j3 --output-sync=target test-unit test-integration-1 test-integration-2
 	@$(MAKE) --no-print-directory coverage
 
 check: ## Lint, format check, type check and tests, run at the same time
-	@$(MAKE) --no-print-directory -j4 --output-sync=target lint typecheck test-unit test-integration
+	@$(MAKE) --no-print-directory -j4 --output-sync=target lint typecheck test-unit \
+		test-integration-1 test-integration-2
 	@$(MAKE) --no-print-directory coverage
 
 audit: ## Check locked dependencies for known vulnerabilities

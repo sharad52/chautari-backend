@@ -4,6 +4,7 @@ flush Redis, so a development database must never be chosen."""
 import pytest
 
 from tests.backends import (
+    TEST_REDIS_DATABASE,
     UnsafeTestDatabaseError,
     choose_database_url,
     choose_redis_url,
@@ -76,8 +77,12 @@ def test_refusal_names_the_database_but_not_the_password() -> None:
     assert "hunter2" not in str(caught.value)
 
 
-def test_redis_always_uses_database_15() -> None:
+def test_redis_never_uses_the_development_database() -> None:
     env = {"REDIS_URL": "redis://localhost:6381/0"}
-    assert choose_redis_url(env, {}) == "redis://localhost:6381/15"
-    assert choose_redis_url({}, {"REDIS_URL": "redis://:p@h:1"}) == "redis://:p@h:1/15"
+    assert TEST_REDIS_DATABASE != "0"
+    assert choose_redis_url(env, {}) == f"redis://localhost:6381/{TEST_REDIS_DATABASE}"
+    assert (
+        choose_redis_url({}, {"REDIS_URL": "redis://:p@h:1"})
+        == f"redis://:p@h:1/{TEST_REDIS_DATABASE}"
+    )
     assert choose_redis_url({}, {}) is None

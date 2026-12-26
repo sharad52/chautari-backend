@@ -22,7 +22,7 @@ async def test_ready_when_database_and_redis_are_up(client: httpx.AsyncClient) -
     assert response.json() == {"status": "ok", "checks": {"database": "ok", "redis": "ok"}}
 
 
-HEAD = "0003"
+HEAD = "0004"
 
 
 async def _current_revision(url: str) -> str | None:
@@ -57,7 +57,7 @@ async def _table_count(url: str) -> int:
     try:
         async with engine.connect() as conn:
             count = await conn.scalar(
-                text("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
+                text("SELECT count(*) FROM pg_tables WHERE schemaname = current_schema()")
             )
             return int(count or 0)
     finally:

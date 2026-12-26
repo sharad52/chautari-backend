@@ -14,8 +14,13 @@ from pathlib import Path
 from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
 
+# The integration tests can run as two halves at once ("1" and "2"). Each half has its own
+# schema in the test database and its own Redis database, so they cannot meet.
+HALF = os.environ.get("CHAUTARI_TEST_HALF")
+SECOND_HALF_SCHEMA = "chautari_second_half"
+TEST_SCHEMA = SECOND_HALF_SCHEMA if HALF == "2" else "public"
 # The development app and worker use database 0 of the same Redis server.
-TEST_REDIS_DATABASE = "15"
+TEST_REDIS_DATABASE = "14" if HALF == "2" else "15"
 DOTENV_VARIABLE = "CHAUTARI_TEST_DOTENV"  # another path, or /dev/null to ignore `.env`
 
 Env = Mapping[str, str | None]

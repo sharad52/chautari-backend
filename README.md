@@ -127,7 +127,7 @@ Other commands: `superadmin list`, `disable`, `reset-password`, `reset-mfa`, `re
 | `make docker-build` | Build the API and worker image |
 | `make help` | List every command |
 
-Integration tests run on real services. They use `TEST_DATABASE_URL`, or `DATABASE_URL` when it names a test database, from the environment or `.env`; otherwise they start containers with Testcontainers (Docker must be running), as CI does. They empty the database, so its name must contain the word `test`: any other database set in the environment or in `TEST_DATABASE_URL` is refused. On your Redis server they use database 15.
+Integration tests run on real services. They use `TEST_DATABASE_URL`, or `DATABASE_URL` when it names a test database, from the environment or `.env`; otherwise they start containers with Testcontainers (Docker must be running), as CI does. They empty the database, so its name must contain the word `test`: any other database set in the environment or in `TEST_DATABASE_URL` is refused. On your Redis server they use databases 14 and 15. `make check` runs them as two halves at once; the second half uses its own schema, `chautari_second_half`, and removes it afterwards.
 
 Other `chautari` commands: `api`, `worker`, `check-config`, `seed`, `openapi` (`uv run chautari --help`).
 
