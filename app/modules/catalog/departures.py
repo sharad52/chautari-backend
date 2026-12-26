@@ -17,12 +17,16 @@ from app.core.errors import (
     ValidationFailedError,
 )
 from app.core.ids import new_id
+from app.core.outbox import add_outbox_message
 from app.core.services import Services
 from app.modules.admins.editor import Editor
 from app.modules.audit.service import AuditService, changes_between
 from app.modules.catalog.models import Departure
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.schemas import AdminDepartureOut, DepartureIn, DepartureUpdateIn
+
+# For the bookings: people may have paid for this date.
+DATE_CANCELLED = "catalog.date_cancelled"
 
 
 def _refused(path: str, code: str, message: str) -> ValidationFailedError:
@@ -125,6 +129,9 @@ class DepartureService:
             editor.require_reauth(self.clock.now())
         if item.status == "cancelled" and status != "cancelled":
             raise ConflictError(code=ErrorCode.INVALID_STATE)
+        if status != item.status and status == "cancelled":
+            about = {"departure_id": str(item.id)}
+            await add_outbox_message(self.session, DATE_CANCELLED, about)
         if body.start_date != item.start_date:
             if item.seats_taken:
                 raise _refused("startDate", "has_bookings", "People have booked this date.")

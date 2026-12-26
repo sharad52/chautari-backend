@@ -3,16 +3,18 @@
 from uuid import UUID
 
 from app.core.mail import EmailMessage
-from app.core.outbox import OutboxContext, register_handler
-from app.modules.admins.contact import admin_contact
-from app.modules.bookings.models import Booking, Payment
+from app.core.outbox import OutboxContext, add_outbox_message, register_handler
+from app.modules.admins.contact import active_admin_ids, admin_contact
+from app.modules.bookings.models import BOOKED_STATUSES, Booking, Payment
 from app.modules.bookings.repository import BookingRepository
+from app.modules.catalog.departures import DATE_CANCELLED
 from app.modules.visitors.contact import Contact, visitor_contact
 
 PAYMENT_RECEIVED = "booking.payment_received"
 REFUND_NEEDED = "booking.refund_needed"
 BOOKING_DECIDED = "booking.decided"
 REFUND_DECIDED = "booking.refund_decided"
+DATE_IS_OFF = "booking.date_cancelled"
 
 _REFUND = "We will send your money back to you. You do not have to do anything."
 # Subject and text by what the owner decided.
@@ -112,15 +114,22 @@ async def refund_needed(ctx: OutboxContext, payload: dict[str, str]) -> None:
     await ctx.mailer.send(EmailMessage(to=to, subject=subject, text=text))
 
 
+async def _traveller(ctx: OutboxContext, booking: Booking) -> tuple[Contact, str]:
+    """Whom to write to, and the last lines with the address of their booking. Someone who
+    deleted their account still travels: the booking has an address of its own."""
+    account = await visitor_contact(ctx.session, booking.visitor_id)
+    if account is None:
+        return Contact(booking.lead_email, booking.lead_name), ""
+    page = f"{ctx.settings.frontend_url}/account/bookings/{booking.booking_number}"
+    return account, f"\n{page}\n"
+
+
 async def booking_decided(ctx: OutboxContext, payload: dict[str, str]) -> None:
     booking = await BookingRepository(ctx.session).booking(UUID(payload["booking_id"]))
     if booking.status == "cancelled" and payload["decision"] in {"confirmed", "refused"}:
         return  # this message was delayed: the last thing they read must be true
-    account = await visitor_contact(ctx.session, booking.visitor_id)
-    # Someone who deleted their account still travels: the booking has an address of its own.
-    to = account or Contact(booking.lead_email, booking.lead_name)
+    to, page = await _traveller(ctx, booking)
     site = ctx.settings.frontend_url
-    page = f"\n{site}/account/bookings/{booking.booking_number}\n" if account else ""
     subject, news = _DECISIONS[payload["decision"]]
     # After another change the reason kept there may be about that one.
     reason = booking.decision_reason if str(booking.version) == payload["version"] else None
@@ -165,7 +174,75 @@ async def refund_decided(ctx: OutboxContext, payload: dict[str, str]) -> None:
     )
 
 
+async def date_cancelled(ctx: OutboxContext, payload: dict[str, str]) -> None:
+    """One message for each person, so a failing address does not stop the others. They are
+    saved together with the end of this one: all of them or none."""
+    departure_id = UUID(payload["departure_id"])
+    bookings = await BookingRepository(ctx.session).paid_bookings_on(departure_id)
+    if not bookings:
+        return
+    for booking in bookings:
+        await add_outbox_message(ctx.session, DATE_IS_OFF, {"booking_id": str(booking.id)})
+    for admin_id in await active_admin_ids(ctx.session):
+        who = {"admin_id": str(admin_id), "departure_id": str(departure_id)}
+        await add_outbox_message(ctx.session, DATE_IS_OFF, who)
+
+
+async def date_is_off(ctx: OutboxContext, payload: dict[str, str]) -> None:
+    """To the traveller of one booking, or to one superadmin about all of them."""
+    repo = BookingRepository(ctx.session)
+    if "admin_id" in payload:
+        await _bookings_to_handle(ctx, repo, payload)
+        return
+    booking = await repo.booking(UUID(payload["booking_id"]))
+    if booking.status not in BOOKED_STATUSES:
+        return  # decided in the meantime: they know more than this
+    to, page = await _traveller(ctx, booking)
+    await ctx.mailer.send(
+        EmailMessage(
+            to=to.email,
+            subject=f"The date of your booking {booking.booking_number} is cancelled",
+            text=(
+                f"Namaste {to.name},\n\n"
+                "We are sorry: we had to cancel the date of your trip. We will contact you "
+                "soon about what you would like to do.\n\n"
+                f"{_trip(booking)}{page}"
+            ),
+        )
+    )
+
+
+async def _bookings_to_handle(
+    ctx: OutboxContext, repo: BookingRepository, payload: dict[str, str]
+) -> None:
+    admin = await admin_contact(ctx.session, UUID(payload["admin_id"]))
+    bookings = await repo.paid_bookings_on(UUID(payload["departure_id"]))
+    if admin is None or not bookings:
+        return
+    first = bookings[0]
+    lines = "".join(
+        f"- {booking.booking_number}: {booking.lead_name}, {booking.people} people\n"
+        for booking in bookings
+    )
+    await ctx.mailer.send(
+        EmailMessage(
+            to=admin.email,
+            subject=f"Bookings to handle: {first.package_title}, {first.departure_date:%d %B %Y}",
+            text=(
+                f"Namaste {admin.name},\n\n"
+                "This date was cancelled, and these paid bookings are still open. The "
+                "travellers know that the date is cancelled and that you will contact them. "
+                "Please agree with each of them what happens, and decline or cancel the "
+                f"booking if they want their money back.\n\n{lines}\n"
+                f"{ctx.settings.frontend_url}/admin/bookings\n"
+            ),
+        )
+    )
+
+
 register_handler(PAYMENT_RECEIVED, payment_received)
 register_handler(REFUND_NEEDED, refund_needed)
 register_handler(BOOKING_DECIDED, booking_decided)
 register_handler(REFUND_DECIDED, refund_decided)
+register_handler(DATE_CANCELLED, date_cancelled)
+register_handler(DATE_IS_OFF, date_is_off)

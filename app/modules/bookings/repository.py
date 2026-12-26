@@ -186,6 +186,15 @@ class BookingRepository:
         )
         return (await self.session.scalars(query)).all()
 
+    async def paid_bookings_on(self, departure_id: UUID) -> Sequence[Booking]:
+        """Those that have seats, the oldest first."""
+        query = (
+            select(Booking)
+            .where(Booking.departure_id == departure_id, Booking.status.in_(BOOKED_STATUSES))
+            .order_by(Booking.created_at, Booking.id)
+        )
+        return (await self.session.scalars(query)).all()
+
     async def booked_people(self, departure_id: UUID) -> int:
         query = select(func.coalesce(func.sum(Booking.people), 0)).where(
             Booking.departure_id == departure_id, Booking.status.in_(BOOKED_STATUSES)
