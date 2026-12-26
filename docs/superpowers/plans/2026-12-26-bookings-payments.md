@@ -63,10 +63,10 @@
 
 **Files:** Create `app/modules/catalog/seats.py`, `tests/integration/test_seats.py`. Modify `app/modules/catalog/repository.py`.
 
-**Produces:** `SeatService(session, services)`, which never commits:
+**Produces:** `SeatService(session, clock)`, which never commits:
 - `bookable(package_id) -> BookablePackage` (id, slug, title, price, currency, group minimum and maximum); 404 unless the package and its destination are published.
 - `check(package, departure_id, people, *, lock: bool) -> Departure`.
-- `move(departure_id, people, old: SeatState, new: SeatState)`, with `SeatState` = `held`, `booked`, `none`.
+- `lock(departure_id) -> Departure`; `move(departure, people, old: SeatState, new: SeatState)`, with `SeatState` = `held`, `booked`, `none`.
 
 - [ ] **Step 1: Failing tests.** In this order, as the frontend's test backend does: date of another package 422 `not_found`; cancelled 409 `departure_cancelled`; today or earlier in Nepal 422 `past_departure`; closed or full 409 `sold_out`; more than the group maximum 422 `above_group_maximum` on `people`; more than the seats left 409 `not_enough_seats`; too few 422 `below_group_minimum`, unless others already fill the minimum. Every seat move, and one below zero is refused.
 - [ ] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Let bookings read prices and move seats"`

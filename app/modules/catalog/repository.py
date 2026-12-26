@@ -9,7 +9,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.catalog.models import Departure, Package, Route
+from app.modules.catalog.models import Departure, Destination, Package, Route
 
 
 class RouteFacts(NamedTuple):
@@ -72,6 +72,20 @@ class CatalogRepository:
     async def departures(self, package_id: UUID) -> list[Departure]:
         query = select(Departure).where(Departure.package_id == package_id)
         return list(await self.session.scalars(query.order_by(Departure.start_date)))
+
+    async def visible_package(self, package_id: UUID) -> Package | None:
+        """Published, with everything it depends on."""
+        query = (
+            select(Package)
+            .join(Route, Package.route_id == Route.id)
+            .join(Destination, Package.destination_id == Destination.id)
+            .where(Package.id == package_id)
+            .where(*(table.status == "published" for table in (Package, Route, Destination)))
+        )
+        return await self.session.scalar(query)
+
+    async def departure(self, departure_id: UUID) -> Departure | None:
+        return await self.session.get(Departure, departure_id)
 
     async def locked_departure(self, departure_id: UUID) -> Departure | None:
         return await self.session.get(
