@@ -23,6 +23,9 @@ TEST_SCHEMA = SECOND_HALF_SCHEMA if HALF == "2" else "public"
 TEST_REDIS_DATABASE = "14" if HALF == "2" else "15"
 DOTENV_VARIABLE = "CHAUTARI_TEST_DOTENV"  # another path, or /dev/null to ignore `.env`
 
+# Holds the reference data of the app. Known by name too: a second checkout has no `.env`.
+REFERENCE_DATABASE = "treking_site_test_db"
+
 Env = Mapping[str, str | None]
 
 
@@ -70,6 +73,9 @@ def _place(url: str) -> tuple[str | None, int, str | None]:
 def keep_off_the_app_database(url: str | None, app: Env) -> str | None:
     """`url`, unless it is the database the app itself uses: that one holds data to keep,
     whatever its name is."""
+    if url and _database_name(url) == REFERENCE_DATABASE:
+        msg = f"The tests empty their database, and {REFERENCE_DATABASE!r} holds data to keep."
+        raise UnsafeTestDatabaseError(msg)
     own = app.get("DATABASE_URL")
     if url and own and _place(url) == _place(own):
         msg = "The tests empty their database, and this one is DATABASE_URL in .env."

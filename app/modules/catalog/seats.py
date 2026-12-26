@@ -50,6 +50,10 @@ class SeatService:
             raise NotFoundError
         return departure
 
+    async def is_cancelled(self, departure_id: UUID) -> bool:
+        date = await self.repo.departure(departure_id)
+        return date is not None and date.status == "cancelled"
+
     async def package_of(self, date: Departure) -> Package:
         """Also when visitors cannot see it."""
         return await self.repo.package_by_id(date.package_id)

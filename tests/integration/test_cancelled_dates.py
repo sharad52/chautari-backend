@@ -129,9 +129,12 @@ async def test_one_address_that_fails_stops_nobody_else(
             raise OSError
         await send(message)
 
-    monkeypatch.setattr(world.api.mailer, "send", refuse_one)
-    sent = [mail.to for mail in await everything(world)]
+    with monkeypatch.context() as patch:
+        patch.setattr(world.api.mailer, "send", refuse_one)
+        sent = [mail.to for mail in await everything(world)]
     assert sorted(sent) == sorted([ADMIN_EMAIL, *(guest.visitor.email for guest in guests)])
+    world.api.clock.advance(minutes=3)  # the address works again
+    assert [mail.to for mail in await everything(world)] == [traveller.visitor.email]
 
 
 async def test_a_booking_decided_in_the_meantime_is_not_announced(
@@ -169,3 +172,52 @@ async def test_a_deleted_account_is_reached_through_the_booking(
     assert "Namaste Lea" in mail.text
     assert "/account/" not in mail.text
     assert booking["bookingNumber"] in mail.text
+
+
+async def test_paying_after_the_date_was_cancelled(
+    world: World, trip: Trip, traveller: Traveller
+) -> None:
+    """They were at the checkout. Nobody promises to confirm what cannot be confirmed."""
+    booking = await traveller.book(trip)
+    payment = await traveller.pay(booking)
+    await change_date(world, trip, status="cancelled")
+    assert await everything(world) == []
+    told = await webhook(world, news(booking, payment["paymentId"], "paid"))
+    assert told.status_code < 300
+    (mail,) = await everything(world)
+    assert mail.to == traveller.visitor.email
+    assert "We received your payment" in mail.text
+    assert "cancel the date of your trip" in mail.text
+    assert "contact you" in mail.text
+    assert "confirm" not in mail.text
+
+
+async def test_a_late_confirmation_is_not_sent_after_the_cancellation(
+    world: World, trip: Trip, traveller: Traveller, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    booking = await paid(world, traveller, trip)
+    found = (await world.call("GET", f"bookings/{booking['id']}")).json()
+    body = {"to": "confirmed", "version": found["version"]}
+    done = await world.call("POST", f"bookings/{booking['id']}/status", body)
+    assert done.status_code == 200, done.text
+
+    async def down(_message: Any) -> None:
+        raise OSError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(world.api.mailer, "send", down)
+        await world.api.deliver()
+    await change_date(world, trip, status="cancelled")
+    world.api.clock.advance(minutes=3)
+    sent = [mail.subject for mail in await everything(world) if mail.to == traveller.visitor.email]
+    assert sent == [f"The date of your booking {booking['bookingNumber']} is cancelled"]
+
+
+async def test_tidying_up_a_date_that_is_over_tells_nobody(
+    world: World, trip: Trip, traveller: Traveller
+) -> None:
+    await paid(world, traveller, trip)
+    async with world.api.db.engine.begin() as conn:
+        await conn.execute(text("UPDATE departures SET start_date = start_date - 400"))
+    await change_date(world, trip, status="cancelled")
+    assert await everything(world) == []

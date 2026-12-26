@@ -109,3 +109,10 @@ def test_other_databases_may_be_emptied() -> None:
     for app in ({"DATABASE_URL": TEST}, {"DATABASE_URL": ""}, {}):
         assert keep_off_the_app_database(other, app) == other
         assert keep_off_the_app_database(None, app) is None
+
+
+@pytest.mark.parametrize("host", ["localhost:5433", "192.168.1.20:5433", "db"])
+def test_the_reference_database_is_refused_without_a_dotenv(host: str) -> None:
+    """A second checkout has no `.env` to compare with."""
+    with pytest.raises(UnsafeTestDatabaseError):
+        keep_off_the_app_database(TEST.replace("localhost:5433", host), {})

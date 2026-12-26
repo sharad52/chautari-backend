@@ -129,7 +129,8 @@ class DepartureService:
             editor.require_reauth(self.clock.now())
         if item.status == "cancelled" and status != "cancelled":
             raise ConflictError(code=ErrorCode.INVALID_STATE)
-        if status != item.status and status == "cancelled":
+        over = item.start_date < nepal_date(self.clock.now())
+        if status != item.status and status == "cancelled" and not over:
             about = {"departure_id": str(item.id)}
             await add_outbox_message(self.session, DATE_CANCELLED, about)
         if body.start_date != item.start_date:

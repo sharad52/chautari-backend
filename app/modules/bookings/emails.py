@@ -8,6 +8,7 @@ from app.modules.admins.contact import active_admin_ids, admin_contact
 from app.modules.bookings.models import BOOKED_STATUSES, Booking, Payment
 from app.modules.bookings.repository import BookingRepository
 from app.modules.catalog.departures import DATE_CANCELLED
+from app.modules.catalog.seats import SeatService
 from app.modules.visitors.contact import Contact, visitor_contact
 
 PAYMENT_RECEIVED = "booking.payment_received"
@@ -59,11 +60,22 @@ def _trip(booking: Booking) -> str:
     )
 
 
+async def _date_is_off(ctx: OutboxContext, booking: Booking) -> bool:
+    return await SeatService(ctx.session, ctx.clock).is_cancelled(booking.departure_id)
+
+
 async def payment_received(ctx: OutboxContext, payload: dict[str, str]) -> None:
     payment, booking = await _about(ctx, payload)
     visitor = await visitor_contact(ctx.session, booking.visitor_id)
     if visitor is None:
         return
+    # They may have been at the checkout when the owner cancelled the date.
+    news = (
+        "We are sorry: meanwhile we had to cancel the date of your trip. We will contact you "
+        "soon about what you would like to do. You can see your booking here:\n"
+        if await _date_is_off(ctx, booking)
+        else "We now check your booking and confirm it. You can follow it here:\n"
+    )
     await ctx.mailer.send(
         EmailMessage(
             to=visitor.email,
@@ -72,7 +84,7 @@ async def payment_received(ctx: OutboxContext, payload: dict[str, str]) -> None:
                 f"Namaste {visitor.name},\n\n"
                 f"Thank you. We received your payment of {_paid(payment)}.\n\n"
                 f"{_trip(booking)}\n"
-                "We now check your booking and confirm it. You can follow it here:\n"
+                f"{news}"
                 f"{ctx.settings.frontend_url}/account/bookings/{booking.booking_number}\n"
             ),
         )
@@ -126,8 +138,11 @@ async def _traveller(ctx: OutboxContext, booking: Booking) -> tuple[Contact, str
 
 async def booking_decided(ctx: OutboxContext, payload: dict[str, str]) -> None:
     booking = await BookingRepository(ctx.session).booking(UUID(payload["booking_id"]))
-    if booking.status == "cancelled" and payload["decision"] in {"confirmed", "refused"}:
-        return  # this message was delayed: the last thing they read must be true
+    # A delayed message: the last thing they read must be true.
+    if payload["decision"] in {"confirmed", "refused"} and (
+        booking.status == "cancelled" or await _date_is_off(ctx, booking)
+    ):
+        return
     to, page = await _traveller(ctx, booking)
     site = ctx.settings.frontend_url
     subject, news = _DECISIONS[payload["decision"]]
