@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ids import new_id
-from app.core.pagination import ordering
+from app.core.pagination import has_words, ordering
 from app.modules.bookings.models import (
     BOOKED_STATUSES,
     HELD_STATUS,
@@ -19,7 +19,7 @@ from app.modules.bookings.models import (
     PaymentEvent,
     Quote,
 )
-from app.modules.bookings.schemas import BookingFilters
+from app.modules.bookings.schemas import AdminBookingFilters, BookingFilters
 
 _SORTS = {
     "createdAt": (Booking.created_at, Booking.id),
@@ -112,6 +112,9 @@ class BookingRepository:
             Booking, booking_id, with_for_update=lock or None, populate_existing=True
         )
 
+    async def find_booking(self, booking_id: UUID) -> Booking | None:
+        return await self.session.get(Booking, booking_id)
+
     async def by_number(self, visitor_id: UUID, number: str) -> Booking | None:
         """Of this visitor only: anyone else's looks like one that does not exist."""
         query = select(Booking).where(
@@ -122,9 +125,29 @@ class BookingRepository:
     async def page_of(
         self, visitor_id: UUID, filters: BookingFilters
     ) -> tuple[Sequence[Booking], int]:
-        mine = Booking.visitor_id == visitor_id
-        total = await self.session.scalar(select(func.count()).select_from(Booking).where(mine))
-        query = select(Booking).where(mine).order_by(*ordering(filters.sort, _SORTS))
+        return await self._page([Booking.visitor_id == visitor_id], filters)
+
+    async def admin_page(self, filters: AdminBookingFilters) -> tuple[Sequence[Booking], int]:
+        wanted: list[ColumnElement[bool]] = []
+        if filters.q is not None:
+            columns = (Booking.booking_number, Booking.lead_name, Booking.lead_email)
+            wanted.append(has_words(filters.q, *columns))
+        if filters.status is not None:
+            wanted.append(Booking.status == filters.status)
+        if filters.package_id is not None:
+            wanted.append(Booking.package_id == filters.package_id)
+        if filters.departure_from is not None:
+            wanted.append(Booking.departure_date >= filters.departure_from)
+        if filters.departure_to is not None:
+            wanted.append(Booking.departure_date <= filters.departure_to)
+        return await self._page(wanted, filters)
+
+    async def _page(
+        self, wanted: Sequence[ColumnElement[bool]], filters: BookingFilters
+    ) -> tuple[Sequence[Booking], int]:
+        count = select(func.count()).select_from(Booking).where(*wanted)
+        total = await self.session.scalar(count)
+        query = select(Booking).where(*wanted).order_by(*ordering(filters.sort, _SORTS))
         rows = await self.session.scalars(query.offset(filters.offset).limit(filters.page_size))
         return rows.all(), total or 0
 
@@ -145,6 +168,12 @@ class BookingRepository:
         return [end for end in await self.session.scalars(query) if end is not None]
 
     # ---- payments
+
+    async def payments_by_booking(self, bookings: Sequence[Booking]) -> dict[UUID, list[Payment]]:
+        payments: dict[UUID, list[Payment]] = {booking.id: [] for booking in bookings}
+        for payment in await self.payments_of(list(payments)):
+            payments[payment.booking_id].append(payment)
+        return payments
 
     async def add_payment(self, payment: Payment) -> None:
         self.session.add(payment)

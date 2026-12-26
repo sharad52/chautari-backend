@@ -3,13 +3,13 @@ price: a client that sends one gets 422."""
 
 from collections.abc import Sequence
 from datetime import date, datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
 from pydantic import Field
 
 from app.core.fields import MoneyOut, Phone, free_text
-from app.core.pagination import PageMetaOut, PageParams
+from app.core.pagination import PageMetaOut, PageParams, SearchText
 from app.core.schemas import Email, FullName, RequestModel, ResponseModel, SparseModel
 from app.modules.bookings.models import Booking, Payment, Quote
 
@@ -152,7 +152,7 @@ class BookingOut(SparseModel, ResponseModel):
     version: int
 
     @classmethod
-    def of(cls, booking: Booking, payments: Sequence[Payment], now: datetime) -> Self:
+    def of(cls, booking: Booking, payments: Sequence[Payment], now: datetime, **more: Any) -> Self:
         def money(amount: int) -> MoneyOut:
             return MoneyOut.model_validate({"amount": amount, "currency": booking.price_currency})
 
@@ -166,6 +166,7 @@ class BookingOut(SparseModel, ResponseModel):
         }
         return cls.model_validate(
             columns
+            | more
             | {
                 "snapshot": {
                     "package_slug": booking.package_slug,
@@ -189,3 +190,20 @@ class BookingOut(SparseModel, ResponseModel):
 
 class BookingPageOut(PageMetaOut):
     items: list[BookingOut]
+
+
+class AdminBookingFilters(BookingFilters):
+    q: SearchText | None = None
+    status: BookingStatus | None = None
+    package_id: UUID | None = None
+    departure_from: date | None = None
+    departure_to: date | None = None
+
+
+class AdminBookingOut(BookingOut):
+    visitor_id: UUID
+    allowed_transitions: list[BookingStatus]
+
+
+class AdminBookingPageOut(PageMetaOut):
+    items: list[AdminBookingOut]

@@ -108,6 +108,10 @@ class Booking(Base):
             postgresql_where=text("status = 'pending_payment'"),
         ),
         Index("ix_bookings_visitor_id_created_at", "visitor_id", "created_at"),
+        # The admin list.
+        Index("ix_bookings_created_at", "created_at", "id"),
+        Index("ix_bookings_departure_date", "departure_date", "created_at"),
+        Index("ix_bookings_status_created_at", "status", "created_at"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=new_id)
@@ -138,6 +142,8 @@ class Booking(Base):
     lead_phone: Mapped[str] = mapped_column(String(16))
     lead_country: Mapped[str] = mapped_column(String(2))
     note: Mapped[str | None] = mapped_column(Text)
+    # What the owner wrote with the last decision. Personal data: only for the email.
+    decision_reason: Mapped[str | None] = mapped_column(String(500))
     cancel_reason: Mapped[str | None] = mapped_column(Text)
     cancel_requested_at: Mapped[datetime | None] = _when(nullable=True)
     created_at: Mapped[datetime] = _when()

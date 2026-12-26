@@ -46,6 +46,11 @@ _ACTIONS = {
 _ENDS_CHECKOUTS = {"expired": "expired", "cancelled": "booking_cancelled"}
 
 
+def moves_of(status: str, actor_type: str) -> list[str]:
+    """Where this kind of user may move a booking with this status."""
+    return [new for (old, new), who in _MOVES.items() if (old, who) == (status, actor_type)]
+
+
 def seat_state(status: str) -> SeatState:
     """How the seats of a booking with this status count."""
     if status == HELD_STATUS:

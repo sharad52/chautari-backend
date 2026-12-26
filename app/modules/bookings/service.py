@@ -20,7 +20,7 @@ from app.modules.bookings import numbers
 from app.modules.bookings.holds import HoldService, StatusChanger
 from app.modules.bookings.idempotency import claim
 from app.modules.bookings.limits import BOOKINGS
-from app.modules.bookings.models import HELD_STATUS, Booking, Payment, Quote
+from app.modules.bookings.models import HELD_STATUS, Booking, Quote
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.schemas import (
     BookingFilters,
@@ -73,9 +73,7 @@ class BookingService:
 
     async def _show_all(self, bookings: Sequence[Booking]) -> list[BookingOut]:
         await self.session.flush()
-        payments: dict[UUID, list[Payment]] = {booking.id: [] for booking in bookings}
-        for payment in await self.repo.payments_of(list(payments)):
-            payments[payment.booking_id].append(payment)
+        payments = await self.repo.payments_by_booking(bookings)
         now = self.clock.now()
         return [BookingOut.of(booking, payments[booking.id], now) for booking in bookings]
 

@@ -1,0 +1,35 @@
+"""/admin/bookings for superadmins."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Query, Request
+
+from app.core.db import SessionDep
+from app.modules.admins.sessions import current_admin
+from app.modules.bookings.admin import AdminBookingService
+from app.modules.bookings.schemas import AdminBookingFilters, AdminBookingOut, AdminBookingPageOut
+
+admin_router = APIRouter(
+    prefix="/admin", tags=["admin sales"], dependencies=[Depends(current_admin)]
+)
+
+
+def admin_booking_service(request: Request, session: SessionDep) -> AdminBookingService:
+    return AdminBookingService(session, request.app.state.services.clock)
+
+
+AdminBookingServiceDep = Annotated[AdminBookingService, Depends(admin_booking_service)]
+
+
+@admin_router.get("/bookings")
+async def list_bookings(
+    filters: Annotated[AdminBookingFilters, Query()], service: AdminBookingServiceDep
+) -> AdminBookingPageOut:
+    items, total = await service.list(filters)
+    return AdminBookingPageOut.model_validate(filters.meta(total) | {"items": items})
+
+
+@admin_router.get("/bookings/{id}")
+async def get_booking(id: UUID, service: AdminBookingServiceDep) -> AdminBookingOut:  # noqa: A002
+    return await service.get(id)

@@ -29,6 +29,7 @@ from app.core.redis import create_redis
 from app.core.services import Services, build_services
 from app.modules.admins.router import router as admins_router
 from app.modules.audit.router import router as audit_router
+from app.modules.bookings.admin_router import admin_router as bookings_admin_router
 from app.modules.bookings.payments_router import router as payments_router
 from app.modules.bookings.provider import build_provider
 from app.modules.bookings.router import router as bookings_router
@@ -57,6 +58,7 @@ def build_api_router() -> APIRouter:
     api.include_router(visitors_router)
     api.include_router(bookings_router)
     api.include_router(payments_router)
+    api.include_router(bookings_admin_router)
     api.include_router(admins_router)
     api.include_router(audit_router)
     api.include_router(media_router)

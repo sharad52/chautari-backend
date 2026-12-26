@@ -2,8 +2,8 @@
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, cast
@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import httpx
 from saq.types import Context
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.dates import nepal_date
@@ -79,6 +79,32 @@ async def holding(world: World, table: str, row_id: str) -> AsyncIterator[AsyncC
         query = f"SELECT 1 FROM {table} WHERE id = :id FOR UPDATE"  # noqa: S608
         await conn.execute(text(query), {"id": row_id})
         yield conn
+
+
+@contextmanager
+def counted_queries(world: World) -> Iterator[list[str]]:
+    """What the app asks the database meanwhile."""
+    engine = world.api.client._transport.app.state.db.engine.sync_engine  # type: ignore[attr-defined]
+    asked: list[str] = []
+
+    def count(_c: Any, _u: Any, statement: str, *_: Any) -> None:
+        asked.append(statement)
+
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        yield asked
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+
+
+async def end_holds(world: World) -> None:
+    """The time to pay is over for every unpaid booking, and no worker runs."""
+    async with world.api.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE bookings SET hold_expires_at = created_at WHERE status = 'pending_payment'"
+            )
+        )
 
 
 @dataclass
