@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BeforeValidator, Field, model_validator
 
-from app.core.schemas import RequestModel, ResponseModel, Token, TokenPairOut
+from app.core.schemas import GivenPassword, RequestModel, ResponseModel, Token, TokenPairOut
 
 
 def _tidy(value: object) -> object:
@@ -40,6 +40,18 @@ class MfaEnrolConfirmIn(RequestModel):
     code: Code
 
 
+class ReauthIn(RequestModel):
+    password: GivenPassword | None = None
+    code: Code | None = None
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> Self:
+        if (self.password is None) == (self.code is None):
+            msg = "Send either password or code."
+            raise ValueError(msg)
+        return self
+
+
 class MfaChallengeOut(ResponseModel):
     mfa_token: str
     expires_at: datetime
@@ -67,3 +79,14 @@ class AdminSessionOut(TokenPairOut):
 
 class MfaEnrolResultOut(AdminSessionOut):
     recovery_codes: list[str]
+
+
+class AdminMeOut(AdminUserOut):
+    idle_expires_at: datetime
+    absolute_expires_at: datetime
+    reauth_until: datetime | None
+    recovery_codes_left: int
+
+
+class ReauthOut(ResponseModel):
+    reauth_until: datetime

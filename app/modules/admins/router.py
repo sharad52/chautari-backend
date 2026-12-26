@@ -2,16 +2,17 @@
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, status
 
 from app.core.access import Access, declare
 from app.core.bff import RequestMetaDep
 from app.core.db import SessionDep
 from app.core.ratelimit import admin_limiter
-from app.core.schemas import LoginIn
+from app.core.schemas import LoginIn, RefreshIn, TokenPairOut
 from app.core.security import IssuedTokens
 from app.modules.admins.models import AdminUser
 from app.modules.admins.schemas import (
+    AdminMeOut,
     AdminSessionOut,
     AdminUserOut,
     MfaChallengeOut,
@@ -20,8 +21,11 @@ from app.modules.admins.schemas import (
     MfaEnrolResultOut,
     MfaTokenIn,
     MfaVerifyIn,
+    ReauthIn,
+    ReauthOut,
 )
 from app.modules.admins.service import AdminAuthService
+from app.modules.admins.sessions import CurrentAdminDep
 
 router = APIRouter(prefix="/admin/auth", tags=["admin auth"])
 
@@ -38,14 +42,17 @@ def auth_service(request: Request, session: SessionDep) -> AdminAuthService:
 AuthServiceDep = Annotated[AdminAuthService, Depends(auth_service)]
 
 
-def session_fields(admin: AdminUser, tokens: IssuedTokens) -> dict[str, Any]:
+def pair_fields(tokens: IssuedTokens) -> dict[str, Any]:
     return {
         "access_token": tokens.access_token,
         "access_token_expires_at": tokens.access_expires_at,
         "refresh_token": tokens.refresh_token,
         "refresh_token_expires_at": tokens.refresh_expires_at,
-        "admin": AdminUserOut.model_validate(admin),
     }
+
+
+def session_fields(admin: AdminUser, tokens: IssuedTokens) -> dict[str, Any]:
+    return pair_fields(tokens) | {"admin": AdminUserOut.model_validate(admin)}
 
 
 @router.post("/login", dependencies=PUBLIC)
@@ -82,3 +89,29 @@ async def mfa_enrol_confirm(
     return MfaEnrolResultOut.model_validate(
         session_fields(admin, tokens) | {"recovery_codes": codes}
     )
+
+
+@router.post("/refresh", dependencies=PUBLIC)
+async def refresh(body: RefreshIn, meta: RequestMetaDep, service: AuthServiceDep) -> TokenPairOut:
+    return TokenPairOut.model_validate(pair_fields(await service.refresh(body.refresh_token, meta)))
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, dependencies=PUBLIC)
+async def logout(body: RefreshIn, meta: RequestMetaDep, service: AuthServiceDep) -> None:
+    await service.logout(body.refresh_token, meta)
+
+
+@router.get("/me")
+async def me(current: CurrentAdminDep, service: AuthServiceDep) -> AdminMeOut:
+    limits = await service.session_limits(current)
+    return AdminMeOut.model_validate(
+        AdminUserOut.model_validate(current.admin).model_dump() | limits
+    )
+
+
+@router.post("/reauth")
+async def reauth(
+    body: ReauthIn, current: CurrentAdminDep, meta: RequestMetaDep, service: AuthServiceDep
+) -> ReauthOut:
+    until = await service.reauth(current, body.password, body.code, meta)
+    return ReauthOut(reauth_until=until)

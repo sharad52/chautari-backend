@@ -5,8 +5,8 @@ Lock order: admin, challenge, session.
 """
 
 import secrets
-from datetime import timedelta
-from typing import Literal
+from datetime import datetime, timedelta
+from typing import Any, Literal
 
 from saq import Queue
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,13 +38,16 @@ from app.modules.admins.limits import (
     LOGIN_IP,
     LOGIN_NETWORK,
     MFA_IP,
+    REAUTH_FAILURES,
+    REFRESH_IP,
 )
 from app.modules.admins.models import AdminMfaChallenge, AdminUser
 from app.modules.admins.repository import AdminRepository
-from app.modules.admins.sessions import AdminSessionService
+from app.modules.admins.sessions import AdminSessionService, CurrentAdmin, RefreshReusedError
 from app.modules.audit.service import SYSTEM, Actor, AuditService
 
 CHALLENGE_LIFETIME = timedelta(minutes=5)
+REAUTH_LIFETIME = timedelta(minutes=5)
 CODES_PER_CHALLENGE = 5
 RECOVERY_CODES = 10
 RECOVERY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ23456789"
@@ -281,3 +284,68 @@ class AdminAuthService:
         await self._record(admin, "admin.mfa.enrol", "success", meta)
         await self._commit_and_kick()
         return admin, tokens, codes
+
+    async def refresh(self, refresh_token: str, meta: RequestMeta) -> IssuedTokens:
+        await self.limiter.hit(REFRESH_IP, meta.limit_ip)
+        try:
+            tokens = await self.sessions.rotate(refresh_token)
+        except RefreshReusedError as reuse:
+            now = self.services.clock.now()
+            await self.repo.revoke_session(reuse.session.id, reason="refresh_reuse", now=now)
+            await self._record(reuse.admin, "admin.session.refresh_reuse", "failure", meta)
+            await self.session.commit()
+            raise
+        await self.session.commit()
+        return tokens
+
+    async def logout(self, refresh_token: str, meta: RequestMeta) -> None:
+        """End the session this refresh token belongs to. Holding the token is the proof,
+        so logging out also works once the access token has expired."""
+        _, session, admin = await self.sessions.by_refresh_token(refresh_token)
+        now = self.services.clock.now()
+        if await self.repo.revoke_session(session.id, reason="logout", now=now):
+            await self._record(admin, "admin.logout", "success", meta)
+        await self.session.commit()
+
+    async def session_limits(self, current: CurrentAdmin) -> dict[str, Any]:
+        """What /me adds, so the client can warn before the session ends."""
+        until = current.session.reauth_until
+        valid = until is not None and until > self.services.clock.now()
+        return {
+            "idle_expires_at": self.sessions.idle_expires_at(current.session),
+            "absolute_expires_at": current.session.absolute_expires_at,
+            "reauth_until": until if valid else None,
+            "recovery_codes_left": await self.repo.count_recovery_codes(current.admin.id),
+        }
+
+    async def reauth(
+        self, current: CurrentAdmin, password: str | None, code: str | None, meta: RequestMeta
+    ) -> datetime:
+        """Confirm who is at the keyboard, by exactly one of password and code. Valid for
+        five minutes, on this session only."""
+        subject = str(current.session.id)
+        await self.limiter.reserve_attempt(REAUTH_FAILURES, subject)
+        checked_hash = current.admin.password_hash
+        if password is not None:
+            proven = await self.services.hasher.verify(checked_hash, password)
+        else:
+            await self.limiter.hit(CODES_PER_ACCOUNT, str(current.admin.id))
+            proven = True
+        admin = await self.repo.by_id(current.admin.id, for_update=True)
+        if admin is None or admin.status != "active" or admin.password_hash != checked_hash:
+            raise UnauthorizedError(code=ErrorCode.SESSION_EXPIRED)
+        if code is not None:
+            proven = admin.totp_secret is not None and self._accept_code(
+                admin, crypto.decrypt(self.settings.mfa_encryption_key, admin.totp_secret), code
+            )
+        if not proven:
+            await self._record_failure(admin, "admin.reauth", meta, account=admin.email)
+            wrong = ErrorCode.INVALID_CREDENTIALS if code is None else ErrorCode.INVALID_MFA_CODE
+            raise UnauthorizedError(code=wrong)
+        await self.limiter.reset(REAUTH_FAILURES, subject)
+        until = self.services.clock.now() + REAUTH_LIFETIME
+        current.session.reauth_until = until
+        current.session.reauth_method = "password" if code is None else "code"
+        await self._record(admin, "admin.reauth", "success", meta)
+        await self.session.commit()
+        return until

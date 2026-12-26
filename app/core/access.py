@@ -10,9 +10,11 @@ from collections.abc import Callable
 from enum import StrEnum
 from typing import Any
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute, RouteContext
+
+from app.core.errors import UnauthorizedError
 
 
 class Access(StrEnum):
@@ -61,3 +63,11 @@ def _levels(dependant: Dependant) -> set[Access]:
 
 def route_access(route: APIRoute | RouteContext) -> set[Access]:
     return _levels(route.dependant)
+
+
+def bearer_token(request: Request) -> str:
+    """The token from `Authorization: Bearer ...`. 401 without one."""
+    scheme, _, value = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not value.strip():
+        raise UnauthorizedError
+    return value.strip()

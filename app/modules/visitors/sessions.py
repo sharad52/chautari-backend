@@ -18,7 +18,7 @@ from uuid import UUID
 
 from fastapi import Depends, Request
 
-from app.core.access import Access, register_access
+from app.core.access import Access, bearer_token, register_access
 from app.core.bff import RequestMeta
 from app.core.clock import Clock
 from app.core.config import Settings
@@ -192,16 +192,9 @@ class SessionService:
         )
 
 
-def _bearer(request: Request) -> str:
-    scheme, _, value = request.headers.get("authorization", "").partition(" ")
-    if scheme.lower() != "bearer" or not value.strip():
-        raise UnauthorizedError
-    return value.strip()
-
-
 async def current_visitor(request: Request, session: SessionDep) -> CurrentVisitor:
     """The signed-in visitor, from `Authorization: Bearer hst_va_...`."""
-    token = _bearer(request)
+    token = bearer_token(request)
     service = SessionService(
         VisitorRepository(session), request.app.state.settings, request.app.state.services.clock
     )

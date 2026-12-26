@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -107,6 +107,40 @@ class AdminRepository:
         )
         await self.session.flush()
 
+    async def token_context(
+        self, token_hash: bytes, kind: str, *, lock: bool = False
+    ) -> tuple[AdminSessionToken, AdminSession, AdminUser] | None:
+        """A token with its session and admin. `lock` locks the token's row only."""
+        statement = (
+            select(AdminSessionToken, AdminSession, AdminUser)
+            .join(AdminSession, AdminSession.id == AdminSessionToken.session_id)
+            .join(AdminUser, AdminUser.id == AdminSession.admin_id)
+            .where(AdminSessionToken.token_hash == token_hash, AdminSessionToken.kind == kind)
+        )
+        if lock:
+            statement = statement.with_for_update(of=AdminSessionToken)
+        row = (await self.session.execute(statement)).one_or_none()
+        if row is None:
+            return None
+        token, session, admin = row
+        return token, session, admin
+
+    async def children_of(self, token_id: UUID) -> list[AdminSessionToken]:
+        rows = await self.session.scalars(
+            select(AdminSessionToken).where(AdminSessionToken.parent_id == token_id)
+        )
+        return list(rows)
+
+    async def revoke_session(self, session_id: UUID, *, reason: str, now: datetime) -> bool:
+        """False if it had already ended."""
+        revoked = await self.session.scalar(
+            update(AdminSession)
+            .where(AdminSession.id == session_id, AdminSession.revoked_at.is_(None))
+            .values(revoked_at=now, revoked_reason=reason)
+            .returning(AdminSession.id)
+        )
+        return revoked is not None
+
     async def is_new_device(self, session: AdminSession) -> bool:
         """True if the admin signed in before, but never with this browser and network."""
         earlier = select(AdminSession.id).where(
@@ -166,6 +200,14 @@ class AdminRepository:
             for code_hash in code_hashes
         )
         await self.session.flush()
+
+    async def count_recovery_codes(self, admin_id: UUID) -> int:
+        count = await self.session.scalar(
+            select(func.count())
+            .select_from(AdminRecoveryCode)
+            .where(AdminRecoveryCode.admin_id == admin_id)
+        )
+        return count or 0
 
     async def use_recovery_code(self, admin_id: UUID, code_hash: bytes) -> bool:
         """Delete the code. False if the admin has no such code."""
