@@ -145,8 +145,13 @@ async def test_an_ended_hold_is_shown_as_expired(
         one["bookingNumber"],
         two["bookingNumber"],
     }
-    assert await seats(world, trip.date["id"]) == (0, 0)
-    assert await seats(world, other.date["id"]) == (0, 0)
+    assert shown["allowedTransitions"] == []
+    # Looking changes nothing: the worker asks the provider first, the money may be there.
+    assert await seats(world, trip.date["id"]) == (2, 0)
+    assert await seats(world, other.date["id"]) == (3, 0)
+    assert {row["status"] for row in await rows(world, "SELECT status FROM bookings")} == {
+        "pending_payment"
+    }
 
 
 async def test_unknown_bookings_and_other_people(

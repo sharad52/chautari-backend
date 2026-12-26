@@ -161,8 +161,10 @@ async def test_a_hold_that_has_ended_is_not_decided(
     booking = await traveller.book(trip, 3)
     await end_holds(world)
     late = await decide(world, booking["id"], "confirmed", version=booking["version"])
-    assert (late.status_code, late.json()["code"]) == (409, "version_conflict")
-    assert late.json()["current"]["status"] == "expired"
+    assert (late.status_code, late.json()["code"]) == (409, "invalid_state")
+    stale = await decide(world, booking["id"], "confirmed", version=99)
+    assert stale.json()["current"]["status"] == "expired"
+    assert await seats(world, trip.date["id"]) == (3, 0)
 
 
 async def test_nothing_is_confirmed_on_a_cancelled_date(
@@ -298,6 +300,9 @@ async def test_who_gets_which_email(  # noqa: PLR0913, PLR0917  # one row of the
     assert says in to_guest.text
     assert "Snow on the <b>pass</b>." in to_guest.text  # plain text, as it was written
     assert booking["snapshot"]["packageTitle"] in to_guest.text
+    assert f"/account/bookings/{booking['bookingNumber']}" in to_guest.text
+    assert "answer this email" not in to_guest.text  # the sender may be a no-reply address
+    assert ("/contact" in to_guest.text) == (subject == "stays confirmed")
     to_owner = [mail for mail in sent if mail.to == ADMIN_EMAIL]
     assert len(to_owner) == int(refund)
     for mail in to_owner:
@@ -316,12 +321,68 @@ async def test_an_email_without_a_reason_and_after_another_decision(
     booking = await paid(world, traveller, trip)
     await world.api.confirm_password()
     assert (await decide(world, booking["id"], "confirmed")).status_code == 200
-    assert (await decide(world, booking["id"], "cancelled", reason="Snow.")).status_code == 200
+    (first,) = await world.api.deliver()
+    assert "tell you" not in first.text
+    asked = await traveller.call(
+        "POST", f"bookings/{booking['bookingNumber']}/cancellation-request", {"reason": "Ill"}
+    )
+    assert asked.status_code == 200
+    assert (await decide(world, booking["id"], "confirmed", reason="Too late.")).status_code == 200
+    again = await traveller.call(
+        "POST", f"bookings/{booking['bookingNumber']}/cancellation-request", {"reason": "Ill"}
+    )
+    assert again.status_code == 200
+    assert (await decide(world, booking["id"], "confirmed", reason="Snow.")).status_code == 200
+    older, newer = await world.api.deliver()
+    assert "Snow." not in older.text  # that reason belongs to the later decision
+    assert "Snow." in newer.text
+
+
+@pytest.mark.parametrize("refused", [False, True])
+async def test_a_late_email_never_says_confirmed_after_the_cancellation(
+    world: World,
+    trip: Trip,
+    traveller: Traveller,
+    monkeypatch: pytest.MonkeyPatch,
+    refused: bool,
+) -> None:
+    booking = await paid(world, traveller, trip)
+    if refused:
+        await force_status(world, booking["id"], "cancellation_requested")
+
+    async def down(_message: Any) -> None:
+        raise OSError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(world.api.mailer, "send", down)
+        assert (await decide(world, booking["id"], "confirmed")).status_code == 200
+        assert await world.api.deliver() == []
+    await world.api.confirm_password()
+    assert (await decide(world, booking["id"], "cancelled")).status_code == 200
+    world.api.clock.advance(minutes=3)  # the first email is due again
     sent = [m for m in await world.api.deliver() if m.to == traveller.visitor.email]
-    (first,) = [mail for mail in sent if "is confirmed" in mail.subject]
-    (second,) = [mail for mail in sent if "is cancelled" in mail.subject]
-    assert "Snow." not in first.text  # the reason belongs to the later decision
-    assert "Snow." in second.text
+    assert ["is cancelled" in mail.subject for mail in sent] == [True]
+    waiting = await rows(
+        world,
+        "SELECT kind FROM outbox_messages WHERE processed_at IS NULL AND kind = 'booking.decided'",
+    )
+    assert waiting == []
+
+
+async def test_the_emails_go_out_at_once(
+    world: World, trip: Trip, traveller: Traveller, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    booking = await paid(world, traveller, trip)
+    kicked: list[Any] = []
+
+    async def kick(queue: Any) -> None:
+        kicked.append(queue)
+
+    monkeypatch.setattr("app.modules.bookings.admin_router.kick_relay", kick, raising=False)
+    assert (await decide(world, booking["id"], "confirmed", version=99)).status_code == 409
+    assert kicked == []
+    assert (await decide(world, booking["id"], "confirmed")).status_code == 200
+    assert len(kicked) == 1
 
 
 async def test_a_traveller_whose_account_is_gone_still_hears_about_the_trip(
@@ -333,4 +394,5 @@ async def test_a_traveller_whose_account_is_gone_still_hears_about_the_trip(
     await world.api.deliver()
     assert (await decide(world, booking["id"], "declined")).status_code == 200
     sent = await world.api.deliver()
-    assert booking["leadTraveller"]["email"] in [mail.to for mail in sent]
+    (mail,) = [m for m in sent if m.to == booking["leadTraveller"]["email"]]
+    assert "/account/" not in mail.text  # they cannot sign in any more

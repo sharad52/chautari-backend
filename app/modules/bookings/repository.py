@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, case, delete, exists, func, or_, select, update
+from sqlalchemy import ColumnElement, and_, case, delete, exists, func, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -140,13 +140,19 @@ class BookingRepository:
     ) -> tuple[Sequence[Booking], int]:
         return await self._page([Booking.visitor_id == visitor_id], filters)
 
-    async def admin_page(self, filters: AdminBookingFilters) -> tuple[Sequence[Booking], int]:
+    async def admin_page(
+        self, filters: AdminBookingFilters, now: datetime
+    ) -> tuple[Sequence[Booking], int]:
         wanted: list[ColumnElement[bool]] = []
         if filters.q is not None:
             columns = (Booking.booking_number, Booking.lead_name, Booking.lead_email)
             wanted.append(has_words(filters.q, *columns))
         if filters.status is not None:
-            wanted.append(Booking.status == filters.status)
+            ended = and_(*_ended(now))
+            if filters.status == "expired":  # as it is shown
+                wanted.append(or_(Booking.status == "expired", ended))
+            else:
+                wanted.append(and_(Booking.status == filters.status, not_(ended)))
         if filters.package_id is not None:
             wanted.append(Booking.package_id == filters.package_id)
         if filters.departure_from is not None:

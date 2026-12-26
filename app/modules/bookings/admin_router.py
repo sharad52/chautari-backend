@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 
 from app.core.db import SessionDep
+from app.core.outbox import kick_relay
 from app.modules.admins.editor import EditorDep
 from app.modules.admins.sessions import current_admin
 from app.modules.bookings.admin import AdminBookingService, AdminPaymentService
@@ -48,10 +49,13 @@ async def get_booking(id: UUID, service: AdminBookingServiceDep) -> AdminBooking
 async def change_booking_status(
     id: UUID,  # noqa: A002
     body: BookingStatusChangeIn,
+    request: Request,
     editor: EditorDep,
     service: AdminBookingServiceDep,
 ) -> AdminBookingOut:
-    return await service.change(editor, id, body)
+    changed = await service.change(editor, id, body)
+    await kick_relay(request.app.state.queue)
+    return changed
 
 
 def admin_payment_service(request: Request, session: SessionDep) -> AdminPaymentService:

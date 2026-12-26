@@ -1,7 +1,9 @@
-"""Bookings as the superadmin sees them. Each public method is one transaction, except
-that ended holds are let go first, one date at a time."""
+"""Bookings and payments as the superadmin sees them. Each public method is one
+transaction."""
 
 from collections.abc import Sequence
+from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,7 +16,7 @@ from app.modules.admins.contact import active_admin_ids
 from app.modules.admins.editor import Editor
 from app.modules.admins.service import actor_of
 from app.modules.bookings.emails import BOOKING_DECIDED, REFUND_DECIDED
-from app.modules.bookings.holds import HoldService, moves_of
+from app.modules.bookings.holds import StatusChanger, moves_of
 from app.modules.bookings.models import Booking, Payment
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.schemas import (
@@ -24,6 +26,7 @@ from app.modules.bookings.schemas import (
     AdminPaymentOut,
     BookingStatusChangeIn,
 )
+from app.modules.catalog.seats import SeatService
 
 
 class AdminBookingService:
@@ -31,28 +34,21 @@ class AdminBookingService:
         self.session = session
         self.clock = clock
         self.repo = BookingRepository(session)
-        self.holds = HoldService(session, clock)
+        self.seats = SeatService(session, clock)
+        self.statuses = StatusChanger(session, clock)
 
     async def list(self, filters: AdminBookingFilters) -> tuple[Sequence[AdminBookingOut], int]:
-        for departure_id in await self.holds.dates_to_release():
-            await self.holds.release(departure_id)
-            await self.session.commit()  # no visitor waits for the other dates
-        found, total = await self.repo.admin_page(filters)
+        found, total = await self.repo.admin_page(filters, self.clock.now())
         return await self._show_all(found), total
 
     async def get(self, booking_id: UUID) -> AdminBookingOut:
-        booking = await self._booking(booking_id)
-        if await self.holds.release(booking.departure_id):
-            await self.session.commit()
-            booking = await self.repo.booking(booking_id)
-        return await self._show(booking)
+        return await self._show(await self._booking(booking_id))
 
     async def change(
         self, editor: Editor, booking_id: UUID, body: BookingStatusChangeIn
     ) -> AdminBookingOut:
         found = await self._booking(booking_id)
-        await self.holds.release(found.departure_id)
-        date = await self.holds.seats.lock(found.departure_id)
+        date = await self.seats.lock(found.departure_id)
         booking = await self.repo.booking(booking_id, lock=True)
         shown = await self._show(booking)
         check_version(booking, body.version, lambda: shown.model_dump(mode="json", by_alias=True))
@@ -65,9 +61,7 @@ class AdminBookingService:
             editor.require_reauth(self.clock.now())
         refused = (old, body.to) == ("cancellation_requested", "confirmed")
         booking.decision_reason = body.reason or None
-        await self.holds.statuses.change(
-            date, booking, body.to, actor_of(editor.admin), editor.meta
-        )
+        await self.statuses.change(date, booking, body.to, actor_of(editor.admin), editor.meta)
         if refused:  # only now: a booking with this status always has its request
             booking.cancel_reason = booking.cancel_requested_at = None
         await self._tell(booking, "refused" if refused else body.to)
@@ -98,15 +92,16 @@ class AdminBookingService:
         await self.session.flush()
         payments = await self.repo.payments_by_booking(bookings)
         now = self.clock.now()
-        return [
-            AdminBookingOut.of(
-                booking,
-                payments[booking.id],
-                now,
-                allowed_transitions=moves_of(booking.status, "admin"),
-            )
-            for booking in bookings
-        ]
+        return [self._out(booking, payments[booking.id], now) for booking in bookings]
+
+    @staticmethod
+    def _out(booking: Booking, payments: Sequence[Payment], now: datetime) -> AdminBookingOut:
+        """An ended hold is shown as expired. Only the worker ends it: it asks the provider
+        first, whether the money is there after all."""
+        moves: dict[str, Any] = {"allowed_transitions": moves_of(booking.status, "admin")}
+        if booking.hold_expires_at is not None and booking.hold_expires_at <= now:
+            moves |= {"status": "expired", "hold_expires_at": None}
+        return AdminBookingOut.of(booking, payments, now, **moves)
 
 
 class AdminPaymentService:

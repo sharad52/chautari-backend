@@ -29,7 +29,7 @@ _DECISIONS = {
     "refused": (
         "Your booking {number} stays confirmed",
         "You asked us to cancel your booking. We did not cancel it: it stays confirmed. "
-        "Please answer this email if you have questions.",
+        "If you have questions, please write to us: {site}/contact",
     ),
 }
 
@@ -114,10 +114,13 @@ async def refund_needed(ctx: OutboxContext, payload: dict[str, str]) -> None:
 
 async def booking_decided(ctx: OutboxContext, payload: dict[str, str]) -> None:
     booking = await BookingRepository(ctx.session).booking(UUID(payload["booking_id"]))
+    if booking.status == "cancelled" and payload["decision"] in {"confirmed", "refused"}:
+        return  # this message was delayed: the last thing they read must be true
+    account = await visitor_contact(ctx.session, booking.visitor_id)
     # Someone who deleted their account still travels: the booking has an address of its own.
-    to = await visitor_contact(ctx.session, booking.visitor_id) or Contact(
-        booking.lead_email, booking.lead_name
-    )
+    to = account or Contact(booking.lead_email, booking.lead_name)
+    site = ctx.settings.frontend_url
+    page = f"\n{site}/account/bookings/{booking.booking_number}\n" if account else ""
     subject, news = _DECISIONS[payload["decision"]]
     # After another change the reason kept there may be about that one.
     reason = booking.decision_reason if str(booking.version) == payload["version"] else None
@@ -126,10 +129,9 @@ async def booking_decided(ctx: OutboxContext, payload: dict[str, str]) -> None:
             to=to.email,
             subject=subject.format(number=booking.booking_number),
             text=(
-                f"Namaste {to.name},\n\n{news}\n\n"
+                f"Namaste {to.name},\n\n{news.format(site=site)}\n\n"
                 + (f"What we want to tell you about it:\n{reason}\n\n" if reason else "")
-                + f"{_trip(booking)}\n"
-                f"{ctx.settings.frontend_url}/account/bookings/{booking.booking_number}\n"
+                + f"{_trip(booking)}{page}"
             ),
         )
     )
