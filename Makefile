@@ -19,12 +19,15 @@ install: ## Install dependencies and the git hooks
 	@echo "No .env yet: run  cp .env.example .env  and replace the change-me values." >&2; exit 1
 
 # ---- local services --------------------------------------------------------
-.PHONY: up up-app down reset ps logs
+.PHONY: up up-app checkout down reset ps logs
 up: .env ## Start PostgreSQL, Redis and Mailpit, and wait until healthy
 	$(COMPOSE) up -d --wait postgres redis mailpit
 
 up-app: .env ## Also build and start the API and worker containers
 	$(COMPOSE) --profile app up -d --build --wait
+
+checkout: .env ## Start the test payment page, https://checkout.localhost
+	$(COMPOSE) up -d --build --wait checkout
 
 down: ## Stop local services (data is kept)
 	$(COMPOSE) --profile app down

@@ -69,6 +69,44 @@ def worker() -> None:
     start("app.worker.get_worker_settings")
 
 
+@app.command("dev:checkout")
+def dev_checkout(
+    host: Annotated[str, typer.Option(help="Interface to bind.")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(help="The frontend follows port 443 only.")] = 443,
+    api_url: Annotated[str | None, typer.Option(help="Where the API runs.")] = None,
+) -> None:
+    """Serve the test payment page. Development only; no money moves."""
+    import tempfile  # noqa: PLC0415
+    from urllib.parse import urlsplit  # noqa: PLC0415
+
+    import httpx  # noqa: PLC0415
+    import uvicorn  # noqa: PLC0415
+
+    from app.dev.checkout import create_checkout_app, write_certificate  # noqa: PLC0415
+
+    settings = _load_settings()
+    api_client = httpx.AsyncClient(
+        base_url=api_url or f"http://127.0.0.1:{settings.app_port}", timeout=10
+    )
+    try:
+        checkout = create_checkout_app(settings, api_client)
+    except RuntimeError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1) from None
+    name = urlsplit(settings.mock_checkout_url).hostname or "checkout.localhost"
+    with tempfile.TemporaryDirectory() as folder:
+        certificate, key = write_certificate(Path(folder), name)
+        uvicorn.run(
+            checkout,
+            host=host,
+            port=port,
+            ssl_certfile=certificate,
+            ssl_keyfile=key,
+            access_log=False,  # the address holds the payment details
+            server_header=False,
+        )
+
+
 @app.command("check-config")
 def check_config() -> None:
     """Validate settings and print them with secrets hidden."""

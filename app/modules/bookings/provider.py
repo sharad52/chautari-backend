@@ -5,11 +5,12 @@ here: people type it on the provider's own page.
 """
 
 import base64
+import hmac
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Annotated, Literal, Protocol
+from typing import Annotated, Any, Literal, Protocol
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -95,9 +96,20 @@ class MockProvider:
             "expiresAt": checkout.expires_at.isoformat(),
         }
         packed = base64.urlsafe_b64encode(json.dumps(details).encode()).decode()
-        signature = mac(self.secret, b"checkout." + packed.encode())
+        signature = self._sign_address(packed)
         query = urlencode({"details": packed, "signature": signature})
         return Started(f"{self.url}/pay?{query}", reference)
+
+    def _sign_address(self, packed: str) -> str:
+        return mac(self.secret, b"checkout." + packed.encode())
+
+    def read_checkout(self, packed: str, signature: str) -> dict[str, Any]:
+        """For the test page: what `start` put in its address, if nobody changed it."""
+        expected = self._sign_address(packed)
+        if not self.secret or not hmac.compare_digest(expected.encode(), signature.encode()):
+            raise BadSignatureError
+        details: dict[str, Any] = json.loads(base64.urlsafe_b64decode(packed))
+        return details
 
     def verify(self, headers: Mapping[str, str], body: bytes) -> Event:
         if not is_signed(self.secret, headers.get(SIGNATURE_HEADER), body, self.clock.now()):

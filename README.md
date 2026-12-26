@@ -91,13 +91,24 @@ make worker                 # in a second terminal
 | API docs (not in production) | http://localhost:8001/docs |
 | Health checks | http://localhost:8001/health/live and `/health/ready` |
 | Mailpit inbox | http://localhost:8026 (SMTP on `localhost:1026`) |
+| Test payment page (`make checkout`) | https://checkout.localhost |
 | PostgreSQL | localhost:5435 |
 | Redis | localhost:6381 |
 | Object storage (S3 API) | http://localhost:9000 (your own MinIO) |
 
 Every port binds to `127.0.0.1` and is set in `.env` (`APP_PORT`, `POSTGRES_PORT`, `REDIS_PORT`, `SMTP_PORT`, `MAILPIT_UI_PORT`). They differ from the usual defaults so other local projects can run at the same time. If you change one, update `DATABASE_URL` or `REDIS_URL` to match.
 
-`make up-app` also builds the image and runs the API and worker in containers (stop `make dev` first, because both use `APP_PORT`).
+`make up-app` also builds the image and runs the API, the worker and the test payment page in containers (stop `make dev` first, because both use `APP_PORT`).
+
+### Pay during development
+
+No real provider is chosen yet, so `PAYMENT_PROVIDER=mock` sends people to a test page where no money moves. Production refuses it.
+
+1. `make checkout` starts the page at https://checkout.localhost. It needs port 443, because the frontend follows only `https` addresses without a port.
+2. Set `PAYMENT_CHECKOUT_HOSTS=checkout.localhost` in the frontend too.
+3. The certificate is self-signed and new at every start, so the browser warns once. Accept it.
+
+The page has four buttons: pay, fail, cancel and leave pending. Each sends a signed webhook to the API and then the browser back to the frontend, as a real provider would.
 
 ### Create a superadmin
 
