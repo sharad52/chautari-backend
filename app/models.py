@@ -13,6 +13,8 @@ from app.modules.admins.models import (
     AdminUser,
 )
 from app.modules.audit.models import AuditLog
+from app.modules.catalog.models import Destination, Route
+from app.modules.content.models import OldSlug
 from app.modules.media.models import Media, MediaUse
 from app.modules.site.models import HomepageSection, Region, SiteSettings
 from app.modules.visitors.models import (
@@ -29,11 +31,14 @@ __all__ = [
     "AdminSessionToken",
     "AdminUser",
     "AuditLog",
+    "Destination",
     "HomepageSection",
     "Media",
     "MediaUse",
+    "OldSlug",
     "OutboxMessage",
     "Region",
+    "Route",
     "SiteSettings",
     "Visitor",
     "VisitorActionToken",

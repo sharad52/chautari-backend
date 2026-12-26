@@ -190,6 +190,10 @@ class SiteService:
     async def regions(self) -> list[RegionOut]:
         return [RegionOut.model_validate(region) for region in await self.repo.regions()]
 
+    async def hold_region(self, region_id: UUID) -> bool:
+        """For an item that points at a region: called in the item's transaction."""
+        return await self.repo.hold_region(region_id)
+
     # ---- homepage
 
     async def _save_section_uses(self, section: HomepageSection) -> None:

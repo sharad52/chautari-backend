@@ -38,6 +38,8 @@ BUILT_PATHS = (
     "/admin/media",
     "/admin/site-settings",
     "/admin/homepage",
+    "/admin/destinations",
+    "/admin/routes",
     "/public/site-settings",
     "/public/homepage",
     "/public/regions",
@@ -97,9 +99,9 @@ IN_CONTRACT = operations_of(contract())
 OPERATIONS = {key: value for key, value in IN_CONTRACT.items() if key not in NOT_BUILT}
 
 
-def test_all_36_operations_are_compared_and_nothing_else_is_served() -> None:
+def test_all_50_operations_are_compared_and_nothing_else_is_served() -> None:
     assert set(IN_CONTRACT) >= NOT_BUILT
-    assert len(OPERATIONS) == 36
+    assert len(OPERATIONS) == 50
     assert set(operations_of(served(), "/api/v1")) == set(OPERATIONS)
 
 
@@ -111,7 +113,11 @@ def test_operation_matches_the_contract(key: tuple[str, str]) -> None:
 
     assert ("requestBody" in ours) == ("requestBody" in theirs)
     if "requestBody" in theirs:
-        our_body, their_body = json_schema(ours["requestBody"]), json_schema(theirs["requestBody"])
+        our_body = json_schema(ours["requestBody"])
+        shared = theirs["requestBody"].get("$ref", "").rsplit("/", 1)[-1]
+        their_body = json_schema(
+            contract()["components"]["requestBodies"][shared] if shared else theirs["requestBody"]
+        )
         assert our_body
         assert their_body
         assert resolve(served(), our_body) == resolve(contract(), their_body)

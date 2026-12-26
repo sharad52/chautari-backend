@@ -29,6 +29,12 @@ class SiteRepository:
         query = select(Region).order_by(Region.position, Region.name, Region.id)
         return list(await self.session.scalars(query))
 
+    async def hold_region(self, region_id: UUID) -> bool:
+        """Whether it exists; if so it cannot be removed before the transaction ends."""
+        query = select(Region.id).where(Region.id == region_id)
+        found = await self.session.scalar(query.with_for_update(read=True, key_share=True))
+        return found is not None
+
     async def remove_regions_except(self, kept: set[UUID]) -> None:
         """Fails with an IntegrityError while a destination is in one of the others."""
         await self.session.execute(delete(Region).where(Region.id.not_in(kept)))

@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 import httpx
@@ -65,6 +65,9 @@ REDIS_IMAGE = "redis:8.12.2-trixie"
 # MinIO no longer publishes images; this mirror of its last release is what development uses.
 MINIO_IMAGE = "scnd/minio-mirror:RELEASE.2025-09-07T16-13-09Z"
 TEST_RUN_LOCK = 727201
+
+if TYPE_CHECKING:
+    from tests.integration.content_world import World
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -233,6 +236,8 @@ async def db(migrated: Settings) -> AsyncIterator[Database]:
     database = Database.from_settings(migrated)
     # DELETE, children first: on tables this small it takes 7 ms where TRUNCATE takes 100.
     async with database.engine.begin() as conn:
+        # Destinations and routes point at each other.
+        await conn.execute(text("UPDATE destinations SET reference_route_id = NULL"))
         for table in reversed(Base.metadata.sorted_tables):
             if table.name != AuditLog.__tablename__:
                 await conn.execute(table.delete())
@@ -450,3 +455,18 @@ async def enrol_admin(api: Api, email: str = ADMIN_EMAIL) -> EnrolledAdmin:
 @pytest.fixture
 async def enrolled_admin(api: Api) -> EnrolledAdmin:
     return await enrol_admin(api)
+
+
+@pytest.fixture
+async def site(api: Api) -> str:
+    """Settings, two regions and the homepage. The hero image's id."""
+    from tests.integration.content_data import start_site  # noqa: PLC0415  # it imports this file
+
+    return await start_site(api)
+
+
+@pytest.fixture
+def world(api: Api, enrolled_admin: EnrolledAdmin) -> "World":
+    from tests.integration.content_world import World  # noqa: PLC0415  # it imports this file
+
+    return World(api, enrolled_admin)
