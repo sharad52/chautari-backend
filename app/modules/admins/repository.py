@@ -41,6 +41,13 @@ class AdminRepository:
             statement = statement.with_for_update().execution_options(populate_existing=True)
         return await self.session.scalar(statement)
 
+    async def by_id(self, admin_id: UUID, *, for_update: bool = False) -> AdminUser | None:
+        """With `for_update`, locks the row and re-reads it, even if it was loaded before."""
+        statement = select(AdminUser).where(AdminUser.id == admin_id)
+        if for_update:
+            statement = statement.with_for_update().execution_options(populate_existing=True)
+        return await self.session.scalar(statement)
+
     async def lock_active(self) -> list[AdminUser]:
         """Every active admin, locked in one order, so two commands cannot each disable
         "the other one"."""
@@ -63,10 +70,28 @@ class AdminRepository:
 
     # Second factor
 
-    async def delete_challenges(self, admin_id: UUID) -> None:
-        await self.session.execute(
-            delete(AdminMfaChallenge).where(AdminMfaChallenge.admin_id == admin_id)
+    async def add_challenge(
+        self, *, admin_id: UUID, token_hash: bytes, now: datetime, expires_at: datetime
+    ) -> AdminMfaChallenge:
+        challenge = AdminMfaChallenge(
+            id=new_id(),
+            admin_id=admin_id,
+            token_hash=token_hash,
+            created_at=now,
+            expires_at=expires_at,
         )
+        self.session.add(challenge)
+        await self.session.flush()
+        return challenge
+
+    async def delete_challenges(
+        self, admin_id: UUID, *, expired_at: datetime | None = None
+    ) -> None:
+        """All of the admin's challenges, or only those expired at the given time."""
+        statement = delete(AdminMfaChallenge).where(AdminMfaChallenge.admin_id == admin_id)
+        if expired_at is not None:
+            statement = statement.where(AdminMfaChallenge.expires_at <= expired_at)
+        await self.session.execute(statement)
 
     async def delete_recovery_codes(self, admin_id: UUID) -> None:
         await self.session.execute(

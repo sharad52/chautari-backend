@@ -76,15 +76,25 @@ class RateLimiter:
                 code=ErrorCode.SERVER,
             ) from exc
 
-    async def hit(self, limit: Limit, subject: str) -> None:
+    async def _add(self, limit: Limit, subject: str) -> tuple[int, int]:
+        """Count one event: how many in this window, and the seconds left in it."""
         key = f"rl:{limit.name}:{_digest(subject)}"
         try:
             count, ttl = await self._redis.eval(_HIT, 1, key, limit.window_s)
         except (RedisError, OSError) as exc:
             self._unavailable(exc)
-            return
-        if int(count) > limit.limit:
-            raise RateLimitedError(retry_after=max(1, int(ttl)))
+            return 0, 0
+        return int(count), int(ttl)
+
+    async def hit(self, limit: Limit, subject: str) -> None:
+        count, ttl = await self._add(limit, subject)
+        if count > limit.limit:
+            raise RateLimitedError(retry_after=max(1, ttl))
+
+    async def count(self, limit: Limit, subject: str) -> int:
+        """Count one event without refusing any."""
+        count, _ = await self._add(limit, subject)
+        return count
 
     def _failure_keys(self, scope: str, subject: str) -> tuple[str, str]:
         digest = _digest(subject)
@@ -125,3 +135,8 @@ class RateLimiter:
 def visitor_limiter(request: Request) -> RateLimiter:
     """Visitor limits fail open: losing Redis must not stop people signing in."""
     return RateLimiter(request.app.state.redis, fail_open=True)
+
+
+def admin_limiter(request: Request) -> RateLimiter:
+    """Admin limits fail closed: without them, guessing would be unlimited (SA-11)."""
+    return RateLimiter(request.app.state.redis, fail_open=False)

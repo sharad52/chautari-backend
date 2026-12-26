@@ -33,6 +33,7 @@ from app.core.passwords import PasswordHasher
 from app.core.redis import create_redis
 from app.core.services import Services
 from app.main import create_app
+from app.modules.admins.accounts import AdminAccountService
 from app.modules.audit.models import AuditLog
 from tests.backends import (
     HALF,
@@ -297,3 +298,24 @@ async def make_verified_visitor(
 @pytest.fixture
 async def verified_visitor(api: Api) -> VerifiedVisitor:
     return await make_verified_visitor(api)
+
+
+ADMIN_EMAIL = "maya@example.com"
+ADMIN_PASSWORD = "a long admin pass phrase"
+
+
+async def make_admin(api: Api, email: str = ADMIN_EMAIL, password: str = ADMIN_PASSWORD) -> str:
+    """What `chautari admin:create` does. The new superadmin's id."""
+    async with api.db.sessionmaker() as session:
+        service = AdminAccountService(session, api.services)
+        await service.create(email, "Maya Rai", password)
+    async with api.db.engine.connect() as conn:
+        found = await conn.scalar(
+            text("SELECT id FROM admin_users WHERE email = :email"), {"email": email}
+        )
+    return str(found)
+
+
+@pytest.fixture
+async def admin_id(api: Api) -> str:
+    return await make_admin(api)

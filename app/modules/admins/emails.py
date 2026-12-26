@@ -13,6 +13,7 @@ from app.modules.admins.models import AdminUser
 
 PASSWORD_CHANGED = "admin.password_changed"  # noqa: S105  # a message kind
 MFA_RESET = "admin.mfa_reset"
+FAILED_SIGN_INS = "admin.failed_sign_ins"
 
 NOTICES = {
     PASSWORD_CHANGED: (
@@ -23,6 +24,11 @@ NOTICES = {
         "Your authenticator was reset",
         "The authenticator and recovery codes of your admin account were removed, and "
         "every session was ended. Set up a new authenticator within 24 hours.",
+    ),
+    FAILED_SIGN_INS: (
+        "Failed sign-ins to your admin account",
+        "Someone entered a wrong password or code for your admin account five times "
+        "within 15 minutes.",
     ),
 }
 
