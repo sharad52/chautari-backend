@@ -20,7 +20,7 @@ from fastapi import Depends, Request
 from pydantic import SecretStr
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.core.errors import ErrorCode, make_problem, problem_response
+from app.core.errors import ErrorCode, make_problem, problem_response, request_id_of
 from app.core.security import client_network
 
 BFF_KEY_HEADER = b"x-bff-key"
@@ -102,10 +102,11 @@ class BffGuardMiddleware:
 
 @dataclass(frozen=True)
 class RequestMeta:
-    """Who is calling, as far as rate limits and session records need to know."""
+    """Who is calling, for rate limits, session records and the audit log."""
 
     client_ip: str
     user_agent: str | None
+    request_id: str | None = None
 
     @property
     def limit_ip(self) -> str:
@@ -116,7 +117,7 @@ class RequestMeta:
 def request_meta(request: Request) -> RequestMeta:
     client_ip = getattr(request.state, "client_ip", None) or _peer_ip(request.scope)
     user_agent = getattr(request.state, "client_user_agent", None)
-    return RequestMeta(client_ip=client_ip, user_agent=user_agent)
+    return RequestMeta(client_ip, user_agent, request_id_of(request))
 
 
 RequestMetaDep = Annotated[RequestMeta, Depends(request_meta)]

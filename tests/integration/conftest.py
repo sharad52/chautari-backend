@@ -16,7 +16,7 @@ import httpx
 import pytest
 from alembic import command
 from redis.asyncio import Redis
-from sqlalchemy import Engine, event, text
+from sqlalchemy import Engine, event, exists, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
@@ -33,6 +33,7 @@ from app.core.passwords import PasswordHasher
 from app.core.redis import create_redis
 from app.core.services import Services
 from app.main import create_app
+from app.modules.audit.models import AuditLog
 from tests.backends import (
     HALF,
     TEST_SCHEMA,
@@ -182,7 +183,12 @@ async def db(migrated: Settings) -> AsyncIterator[Database]:
     # DELETE, children first: on tables this small it takes 7 ms where TRUNCATE takes 100.
     async with database.engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
-            await conn.execute(table.delete())
+            if table.name != AuditLog.__tablename__:
+                await conn.execute(table.delete())
+            elif await conn.scalar(select(exists(table.select()))):
+                await conn.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
+                await conn.execute(table.delete())
+                await conn.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
     try:
         yield database
     finally:
