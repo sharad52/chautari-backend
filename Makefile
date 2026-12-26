@@ -20,8 +20,8 @@ install: ## Install dependencies and the git hooks
 
 # ---- local services --------------------------------------------------------
 .PHONY: up up-app down reset ps logs
-up: .env ## Start PostgreSQL, Redis, storage and Mailpit, and wait until healthy
-	$(COMPOSE) up -d --wait postgres redis storage mailpit
+up: .env ## Start PostgreSQL, Redis and Mailpit, and wait until healthy
+	$(COMPOSE) up -d --wait postgres redis mailpit
 
 up-app: .env ## Also build and start the API and worker containers
 	$(COMPOSE) --profile app up -d --build --wait
@@ -39,7 +39,7 @@ logs: ## Follow service logs
 	$(COMPOSE) --profile app logs -f --tail=100
 
 # ---- run -------------------------------------------------------------------
-.PHONY: dev worker migrate migration seed openapi
+.PHONY: dev worker migrate migration storage seed openapi
 dev: .env ## Run the API with reload
 	$(UV) run chautari api --reload
 
@@ -52,6 +52,9 @@ migrate: .env ## Apply migrations
 migration: .env ## Generate a migration: make migration m="add guides" (review it before committing)
 	@test -n "$(m)" || { echo 'Usage: make migration m="what changed"' >&2; exit 1; }
 	$(UV) run alembic revision --autogenerate -m "$(m)"
+
+storage: .env ## Create the S3 bucket and make its media files public
+	$(UV) run chautari storage:setup
 
 seed: .env ## Load demo content (development only)
 	$(UV) run chautari seed
@@ -100,7 +103,8 @@ check: ## Lint, format check, type check and tests, run at the same time
 audit: ## Check locked dependencies for known vulnerabilities
 	@req=$$(mktemp); trap 'rm -f "$$req"' EXIT; \
 	$(UV) export --frozen --all-groups --no-emit-project --format requirements-txt -o "$$req" >/dev/null; \
-	$(UV) run pip-audit --strict --disable-pip --require-hashes -r "$$req"
+	: "CVE-2026-137940: a crash in ImageMath with TIFF images. We use neither; no fix is released."; \
+	$(UV) run pip-audit --ignore-vuln GHSA-rr9w-vmjp-9cg9 --strict --disable-pip --require-hashes -r "$$req"
 
 GITLEAKS := docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/repo:ro" zricethezav/gitleaks:v8.30.1
 

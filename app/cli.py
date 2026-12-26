@@ -1,10 +1,12 @@
 """Management commands: `chautari --help`."""
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import ValidationError
 
 from app.core.config import Settings, get_settings
@@ -70,6 +72,29 @@ def check_config() -> None:
             typer.echo("\nFine for development, but would fail elsewhere:", err=True)
             for problem in problems:
                 typer.echo(f"  - {problem}", err=True)
+
+
+@app.command("storage:setup")
+def storage_setup() -> None:
+    """Create the S3 bucket if needed and make its media files readable by anyone."""
+    from app.core.storage import Storage  # noqa: PLC0415
+
+    settings = _load_settings()
+
+    async def run() -> None:
+        storage = Storage(settings)
+        try:
+            await storage.ensure_bucket()
+        finally:
+            await storage.close()
+
+    try:
+        asyncio.run(run())
+    except (BotoCoreError, ClientError) as error:
+        # The type only: the message can hold the address and the key id.
+        typer.echo(f"Storage did not answer as expected: {type(error).__name__}", err=True)
+        raise typer.Exit(code=1) from None
+    typer.echo(f"Bucket {settings.s3_bucket} is ready.")
 
 
 @app.command()

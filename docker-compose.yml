@@ -1,6 +1,7 @@
 # Local services. Every port binds to 127.0.0.1 and comes from .env.
-#   make up      PostgreSQL, Redis, storage (SeaweedFS) and Mailpit
+#   make up      PostgreSQL, Redis and Mailpit
 #   make up-app  also the API and worker, built from the Dockerfile
+# File storage is not here: it is the MinIO server on this computer, port 9000 (README).
 name: chautari
 
 x-hardening: &hardening
@@ -40,26 +41,6 @@ services:
       timeout: 3s
       retries: 20
 
-  storage:
-    image: chrislusf/seaweedfs:4.59
-    <<: *hardening
-    # Single-node S3 server for development. Creates S3_BUCKET on start.
-    command: ["mini", "-dir=/data"]
-    environment:
-      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in .env}
-      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env}
-      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
-    ports:
-      - "127.0.0.1:${S3_PORT:-9100}:8333"
-    volumes:
-      - storage-data:/data
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
-      interval: 5s
-      timeout: 3s
-      retries: 30
-      start_period: 10s
-
   mailpit:
     image: axllent/mailpit:v1.35.1
     <<: *hardening
@@ -80,10 +61,11 @@ services:
     image: chautari-backend:local
     <<: *hardening
     env_file: .env
+    extra_hosts: ["host.docker.internal:host-gateway"]
     environment: &in-network
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379/0
-      S3_ENDPOINT_URL: http://storage:8333
+      S3_ENDPOINT_URL: http://host.docker.internal:9000
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
     command: ["api", "--host", "0.0.0.0", "--port", "8001"]
@@ -95,7 +77,6 @@ services:
     depends_on: &services-healthy
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
-      storage: {condition: service_healthy}
       mailpit: {condition: service_healthy}
 
   worker:
@@ -103,6 +84,7 @@ services:
     image: chautari-backend:local
     <<: *hardening
     env_file: .env
+    extra_hosts: ["host.docker.internal:host-gateway"]
     environment: *in-network
     command: ["worker"]
     read_only: true
@@ -117,4 +99,3 @@ services:
 volumes:
   postgres-data:
   redis-data:
-  storage-data:

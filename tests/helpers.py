@@ -72,6 +72,7 @@ def production_settings(**overrides: Any) -> Settings:
         "app_env": "production",
         "payment_provider": "real",
         "smtp_security": "starttls",
+        "s3_public_url": "https://media.example.com",
     }
     values.update(overrides)
     return make_settings(**values)

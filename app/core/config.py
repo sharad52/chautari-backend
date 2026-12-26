@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     s3_endpoint_url: str | None = None
     s3_region: str = "us-east-1"
     s3_bucket: str = "chautari-media"
+    # Where the public reads the bucket: the bucket itself, or a CDN in front of it.
+    s3_public_url: str = "http://localhost:9000/chautari-media"
     s3_access_key_id: SecretStr = SecretStr("")
     s3_secret_access_key: SecretStr = SecretStr("")
 
@@ -137,6 +139,8 @@ class Settings(BaseSettings):
             problems.append("MFA_ENCRYPTION_KEY is not a valid Fernet key")
         if self.is_production and self.payment_provider == "mock":
             problems.append("PAYMENT_PROVIDER=mock is not allowed in production")
+        if self.is_production and not self.s3_public_url.startswith("https://"):
+            problems.append("S3_PUBLIC_URL must be an https:// address in production")
         if self.is_production and self.smtp_security == "none":
             problems.append("SMTP_SECURITY=none is not allowed in production")
         return problems

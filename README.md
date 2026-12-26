@@ -15,7 +15,7 @@ The web app lives in a separate repository, `chautari-frontend`.
 | Database | PostgreSQL, SQLAlchemy 2 (async), asyncpg, Alembic |
 | Cache, rate limits, job queue | Redis |
 | Background jobs | [SAQ](https://github.com/tobymao/saq) on Redis (email, image processing, booking expiry) |
-| Files | S3-compatible object storage; [SeaweedFS](https://github.com/seaweedfs/seaweedfs) locally |
+| Files | S3-compatible object storage; MinIO locally |
 | Passwords and MFA | Argon2id, TOTP |
 | Command line | Typer |
 | Tests | pytest, httpx, Testcontainers |
@@ -24,7 +24,7 @@ The web app lives in a separate repository, `chautari-frontend`.
 Two choices replace the original plan (decided 2026-12-22):
 
 - **SAQ instead of Arq.** Arq has been in maintenance-only mode since October 2025 ([arq#510](https://github.com/python-arq/arq/issues/510)). SAQ works the same way (asyncio on Redis) and is actively released.
-- **SeaweedFS instead of MinIO** for local storage. The MinIO community edition no longer ships a maintained image. The app speaks plain S3, so only `docker-compose.yml` knows which server runs.
+- **MinIO for local storage** (decided 2026-12-26, replacing SeaweedFS). It is the MinIO already running on this computer on port 9000, not part of `docker-compose.yml`. The app speaks plain S3, so production can use any S3 service with a CDN in front (`S3_PUBLIC_URL`).
 
 ## Architecture
 
@@ -73,14 +73,15 @@ On Windows, clone the repository inside the WSL file system (for example `~/proj
 ```bash
 cp .env.example .env        # then replace every change-me value
 make install                # uv sync and the git hooks
-make up                     # PostgreSQL, Redis, storage, Mailpit; waits until healthy
+make up                     # PostgreSQL, Redis, Mailpit; waits until healthy
+make storage                # creates the bucket in your MinIO (port 9000)
 make migrate
 make seed                   # demo content, development only (nothing to load yet)
 make dev                    # API with reload
 make worker                 # in a second terminal
 ```
 
-`change-me` values are accepted only with `APP_ENV=development`. In any other environment the app refuses to start while a secret is missing or a placeholder, `FRONTEND_SERVICE_TOKEN`, `PAYMENT_WEBHOOK_SECRET` or `SESSION_TOKEN_KEY` is shorter than 32 characters, `MFA_ENCRYPTION_KEY` is not a Fernet key, or, in production, `PAYMENT_PROVIDER=mock` or `SMTP_SECURITY=none`. `uv run chautari check-config` shows the settings with secrets hidden and lists what would fail.
+`change-me` values are accepted only with `APP_ENV=development`. In any other environment the app refuses to start while a secret is missing or a placeholder, `FRONTEND_SERVICE_TOKEN`, `PAYMENT_WEBHOOK_SECRET` or `SESSION_TOKEN_KEY` is shorter than 32 characters, `MFA_ENCRYPTION_KEY` is not a Fernet key, or, in production, `PAYMENT_PROVIDER=mock`, `SMTP_SECURITY=none` or an `S3_PUBLIC_URL` without https. `uv run chautari check-config` shows the settings with secrets hidden and lists what would fail.
 
 | Service | Address |
 | --- | --- |
@@ -90,9 +91,9 @@ make worker                 # in a second terminal
 | Mailpit inbox | http://localhost:8026 (SMTP on `localhost:1026`) |
 | PostgreSQL | localhost:5435 |
 | Redis | localhost:6381 |
-| Object storage (S3 API) | http://localhost:9100 |
+| Object storage (S3 API) | http://localhost:9000 (your own MinIO) |
 
-Every port binds to `127.0.0.1` and is set in `.env` (`APP_PORT`, `POSTGRES_PORT`, `REDIS_PORT`, `S3_PORT`, `SMTP_PORT`, `MAILPIT_UI_PORT`). They differ from the usual defaults so other local projects can run at the same time. If you change one, update `DATABASE_URL`, `REDIS_URL` or `S3_ENDPOINT_URL` to match.
+Every port binds to `127.0.0.1` and is set in `.env` (`APP_PORT`, `POSTGRES_PORT`, `REDIS_PORT`, `SMTP_PORT`, `MAILPIT_UI_PORT`). They differ from the usual defaults so other local projects can run at the same time. If you change one, update `DATABASE_URL` or `REDIS_URL` to match.
 
 `make up-app` also builds the image and runs the API and worker in containers (stop `make dev` first, because both use `APP_PORT`).
 

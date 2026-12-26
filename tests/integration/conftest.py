@@ -6,6 +6,7 @@ Every test in this folder is marked `integration`.
 """
 
 import asyncio
+import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
+from testcontainers.core.container import DockerContainer
 
 import app.models  # noqa: F401  # registers every table on Base.metadata
 from app.core import totp
@@ -34,6 +36,7 @@ from app.core.outbox import OutboxDeps, drain_outbox
 from app.core.passwords import PasswordHasher
 from app.core.redis import create_redis
 from app.core.services import Services
+from app.core.storage import Storage
 from app.main import create_app
 from app.modules.admins.accounts import AdminAccountService
 from app.modules.audit.models import AuditLog
@@ -58,6 +61,8 @@ from tests.helpers import (
 
 POSTGRES_IMAGE = "postgres:18.7-trixie"
 REDIS_IMAGE = "redis:8.12.2-trixie"
+# MinIO no longer publishes images; this mirror of its last release is what development uses.
+MINIO_IMAGE = "scnd/minio-mirror:RELEASE.2025-09-07T16-13-09Z"
 TEST_RUN_LOCK = 727201
 
 
@@ -126,6 +131,48 @@ def redis_url() -> Iterator[str]:
         host = container.get_container_host_ip()
         port = container.get_exposed_port(6379)
         yield f"redis://{host}:{port}/0"
+
+
+@pytest.fixture(scope="session")
+def storage_settings() -> Iterator[Settings]:
+    """A MinIO of our own on a free port, never the developer's."""
+    user, password = random_secret()[:20], random_secret()
+    container = (
+        DockerContainer(MINIO_IMAGE)
+        .with_env("MINIO_ROOT_USER", user)
+        .with_env("MINIO_ROOT_PASSWORD", password)
+        .with_command("server /data")
+        .with_exposed_ports(9000)
+    )
+    with container:
+        host, port = container.get_container_host_ip(), container.get_exposed_port(9000)
+        endpoint = f"http://{host}:{port}"
+        _wait_until_ready(f"{endpoint}/minio/health/ready")
+        yield make_settings(
+            s3_endpoint_url=endpoint,
+            s3_public_url=f"{endpoint}/chautari-media",
+            s3_access_key_id=user,
+            s3_secret_access_key=password,
+        )
+
+
+def _wait_until_ready(url: str) -> None:
+    for _ in range(150):
+        try:
+            if httpx.get(url, timeout=1).is_success:
+                return
+        except httpx.TransportError:
+            pass
+        time.sleep(0.2)
+    pytest.exit("MinIO did not start.", returncode=1)
+
+
+@pytest.fixture(scope="session")
+async def storage(storage_settings: Settings) -> AsyncIterator[Storage]:
+    client = Storage(storage_settings)
+    await client.ensure_bucket()
+    yield client
+    await client.close()
 
 
 @pytest.fixture(scope="session")

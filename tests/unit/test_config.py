@@ -129,3 +129,8 @@ def test_reads_env_variable_names_from_env_example(monkeypatch: pytest.MonkeyPat
     assert settings.app_port == 8123
     assert settings.mail_from == "Test <test@example.com>"
     assert settings.admin_idle_minutes == 10
+
+
+def test_production_serves_files_over_https_only() -> None:
+    with pytest.raises(ValidationError, match="S3_PUBLIC_URL"):
+        production_settings(s3_public_url="http://media.example.com")

@@ -96,6 +96,7 @@ async def test_entry_without_a_request_still_has_a_request_id(db: Database) -> N
         "mobile",
         "cvv",
         "pin",
+        "licenceNumber",
     ],
 )
 async def test_sensitive_changes_are_stored_without_values(db: Database, path: str) -> None:

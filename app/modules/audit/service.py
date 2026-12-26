@@ -23,6 +23,7 @@ from app.modules.audit.models import AuditLog
 from app.modules.audit.repository import AuditRepository
 from app.modules.audit.schemas import AuditFilters
 
+MAX_STORED_TEXT = 500
 _WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
 # Secrets and personal data (F§13): stored as "changed", without the values.
 _SENSITIVE_WORDS = frozenset(
@@ -45,6 +46,7 @@ _SENSITIVE_WORDS = frozenset(
         "whatsapp",
         "cvv",
         "pin",
+        "licence",
     ]
     for plural in ("", "s")
 ) | {"address", "addresses"}
@@ -84,6 +86,23 @@ class Change:
         if _is_sensitive(self.path) or _holds_sensitive([old, new]):
             return {"path": self.path, "redacted": True}
         return {"path": self.path, "from": old, "to": new}
+
+
+def _short(value: Any) -> Any:
+    if isinstance(value, str) and len(value) > MAX_STORED_TEXT:
+        return value[:MAX_STORED_TEXT] + "…"
+    if isinstance(value, dict):
+        return {key: _short(item) for key, item in value.items()}
+    return [_short(item) for item in value] if isinstance(value, list) else value
+
+
+def changes_between(before: dict[str, Any], after: dict[str, Any]) -> list[Change]:
+    """One change per top-level JSON field that differs. Long texts are cut."""
+    return [
+        Change(name, _short(before.get(name)), _short(after.get(name)))
+        for name in after
+        if before.get(name) != after[name]
+    ]
 
 
 class AuditService:

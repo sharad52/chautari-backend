@@ -25,6 +25,7 @@ def test_seed_refuses_outside_development(env: pytest.MonkeyPatch) -> None:
     env.setenv("APP_ENV", "production")
     env.setenv("PAYMENT_PROVIDER", "real")
     env.setenv("SMTP_SECURITY", "starttls")
+    env.setenv("S3_PUBLIC_URL", "https://media.example.com")
     result = runner.invoke(cli, ["seed"])
     assert result.exit_code == 1
     assert "Refusing to seed with APP_ENV=production" in result.output
@@ -73,3 +74,11 @@ def test_worker_settings(env: pytest.MonkeyPatch) -> None:
 
 async def test_ping_job() -> None:
     assert await ping({}) == "pong"  # type: ignore[typeddict-item]  # ping ignores its context
+
+
+def test_storage_setup_reports_a_dead_server_without_its_address(env: pytest.MonkeyPatch) -> None:
+    env.setenv("S3_ENDPOINT_URL", "http://127.0.0.1:1")
+    result = runner.invoke(cli, ["storage:setup"])
+    assert result.exit_code == 1
+    assert "Storage did not answer" in result.output
+    assert "127.0.0.1" not in result.output
