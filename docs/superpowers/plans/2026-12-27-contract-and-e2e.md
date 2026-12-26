@@ -1,6 +1,6 @@
 # Contract test and frontend end-to-end run Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task (native build, as for groups 2 to 7). Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task (native build, as for groups 2 to 7). Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Prove that every answer of this backend matches the agreed contract, and that the finished frontend works against it with only its settings changed.
 
@@ -82,18 +82,18 @@
 - `accounts.py`: the accounts of the frontend's `playwright.config.ts`: `visitor@e2e.test`, 60 more visitors, `owner@e2e.test`, 80 more superadmins with the shared test secret, and two superadmins that still have to set up their authenticator. First name "Mock", as the tests expect.
 - `adapt.py`: the only changes to the copied tests, each with its reason, and it fails if a text it replaces is no longer there. Known now: the payment tests expect the address `/mock-checkout/...`, which here is `https://checkout.localhost/...`.
 
-- [ ] **Step 1: Failing tests:** `test_the_accounts_can_sign_in` (a visitor, and an admin with a code of the shared secret), `test_it_refuses_another_database`.
-- [ ] **Step 2: Write `accounts.py`**; tests pass.
-- [ ] **Step 3: Write the rest; first run.** Keep the list of failing tests.
-- [ ] **Step 4: Settle each failure:** a backend fault gets an integration test and a fix; a frontend fault is written up with the change it needs, and the test stays marked with that reason; behaviour only the mock has goes in `adapt.py`.
-- [ ] **Step 5: Both parts again.** Expected: every test passes or is in the written list, and the API, worker and frontend logs hold no password, token or code.
-- [ ] **Step 6: Commit** "Run the frontend's end-to-end tests against the backend".
+- [x] **Step 1: Failing tests:** `test_the_accounts_can_sign_in` (a visitor, and an admin with a code of the shared secret), `test_it_refuses_another_database`.
+- [x] **Step 2: Write `accounts.py`**; tests pass.
+- [x] **Step 3: Write the rest; first run.** Keep the list of failing tests.
+- [x] **Step 4: Settle each failure:** a backend fault gets an integration test and a fix; a frontend fault is written up with the change it needs, and the test stays marked with that reason; behaviour only the mock has goes in `adapt.py`.
+- [x] **Step 5: Both parts again.** Expected: every test passes or is in the written list, and the API, worker and frontend logs hold no password, token or code.
+- [x] **Step 6: Commit** "Run the frontend's end-to-end tests against the backend".
 
 ### Task 3: Switch-over checklist and documents
 
 **Files:** Create `docs/switch-over.md`; modify `README.md`, `docs/api/backend-security-requirements.md`.
 
-- [ ] **Step 1: Walk step 4 of the handoff in a live run:** no token reaches the browser (cookies are HttpOnly, page sources and answers hold none); a visitor's token on admin endpoints gives 403; another visitor's booking 404; a forged payment return changes nothing; re-auth is asked for each action of sections 7 and 13 (except Q3).
-- [ ] **Step 2: Write `docs/switch-over.md`:** the settings of both sides by name, the order of steps, creating the first superadmin, all frontend changes still open since group 1, and what is still missing for production: a real payment provider, separate database roles, CAPTCHA, the revalidate route.
-- [ ] **Step 3: Check every line of the requirements that is not "Done"**, and give each a reason.
-- [ ] **Step 4: Commit** "Record the switch-over". Then one fresh review, one round of fixes, all checks.
+- [x] **Step 1: Walk step 4 of the handoff in a live run:** no token reaches the browser (cookies are HttpOnly, page sources and answers hold none); a visitor's token on admin endpoints gives 403; another visitor's booking 404; a forged payment return changes nothing; re-auth is asked for each action of sections 7 and 13 (except Q3).
+- [x] **Step 2: Write `docs/switch-over.md`:** the settings of both sides by name, the order of steps, creating the first superadmin, all frontend changes still open since group 1, and what is still missing for production: a real payment provider, separate database roles, CAPTCHA, the revalidate route.
+- [x] **Step 3: Check every line of the requirements that is not "Done"**, and give each a reason.
+- [x] **Step 4: Commit** "Record the switch-over". Then one fresh review, one round of fixes, all checks.
