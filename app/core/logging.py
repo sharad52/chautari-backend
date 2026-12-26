@@ -82,14 +82,17 @@ def configure_logging(*, level: str = "INFO", json: bool = True) -> None:
         structlog.stdlib.ExtraAdder(),
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         _drop_color_message,
-        # In JSON mode, render tracebacks to text before redaction so they are scrubbed too.
-        *([structlog.processors.format_exc_info] if json else []),
+        # Render tracebacks to text before redaction, so they are scrubbed too. Never with
+        # local variables, which hold passwords and tokens.
+        structlog.processors.format_exc_info,
         redact_processor,
     ]
     renderer: Processor = (
         structlog.processors.JSONRenderer()
         if json
-        else structlog.dev.ConsoleRenderer(colors=sys.stderr.isatty())
+        else structlog.dev.ConsoleRenderer(
+            colors=sys.stderr.isatty(), exception_formatter=structlog.dev.plain_traceback
+        )
     )
 
     structlog.configure(

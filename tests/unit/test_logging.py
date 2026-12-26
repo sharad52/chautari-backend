@@ -111,3 +111,25 @@ def test_a_failing_log_write_does_not_dump_the_raw_error(
     finally:
         configure_logging(json=True)
     assert "private value" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("as_json", [True, False])
+def test_a_traceback_shows_no_local_variables_and_is_redacted(
+    capsys: pytest.CaptureFixture[str],
+    as_json: bool,  # a test parameter
+) -> None:
+    configure_logging(json=as_json)
+
+    def fail(password: str) -> None:
+        msg = f"cannot reach asha@example.com ({len(password)})"
+        raise ValueError(msg)
+
+    try:
+        fail(" ".join(["correct", "horse", "battery"]))  # not quoted whole in the source
+    except ValueError:
+        structlog.get_logger("test").exception("it_failed")
+    printed = capsys.readouterr().out
+    assert "it_failed" in printed
+    assert "ValueError" in printed
+    assert "correct horse" not in printed
+    assert "asha@example.com" not in printed

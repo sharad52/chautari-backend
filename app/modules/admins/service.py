@@ -181,13 +181,18 @@ class AdminAuthService:
     def _recovery_hash(self, code: str) -> bytes:
         return keyed_hash(self.settings.session_token_key, "recovery", code)
 
-    async def _count_code(self, admin: AdminUser, meta: RequestMeta) -> str:
-        """Count a code before it is checked. The subject to reset after a right one."""
+    async def _count_code(
+        self, admin: AdminUser, meta: RequestMeta, *, recovery: bool = False
+    ) -> str:
+        """Count a code before it is checked. The subject to reset after a right one.
+        Recovery codes are too long to guess, so they skip the account's limit: the owner
+        can still sign in while someone else uses it up."""
         subject = f"{admin.id}|{meta.limit_ip}"
         await self.limiter.reserve_attempt(
             CODE_FAILURES, subject, free=CODE_FREE_FAILURES, max_failures=CODE_MAX_FAILURES
         )
-        await self.limiter.hit(CODES_PER_ACCOUNT, str(admin.id))
+        if not recovery:
+            await self.limiter.hit(CODES_PER_ACCOUNT, str(admin.id))
         return subject
 
     async def _sign_in(
@@ -220,7 +225,7 @@ class AdminAuthService:
         challenge, admin = await self._challenge(token)
         if admin.totp_secret is None:
             raise ForbiddenError
-        subject = await self._count_code(admin, meta)
+        subject = await self._count_code(admin, meta, recovery=code is None)
         action = "admin.mfa" if code is not None else "admin.mfa.recovery_code"
         if code is not None:
             secret = crypto.decrypt(self.settings.mfa_encryption_key, admin.totp_secret)
@@ -332,7 +337,14 @@ class AdminAuthService:
             await self.limiter.hit(CODES_PER_ACCOUNT, str(current.admin.id))
             proven = True
         admin = await self.repo.by_id(current.admin.id, for_update=True)
-        if admin is None or admin.status != "active" or admin.password_hash != checked_hash:
+        session = await self.repo.lock_session(current.session.id)
+        if (  # a command may have reset or disabled the account during the password check
+            admin is None
+            or admin.status != "active"
+            or admin.password_hash != checked_hash
+            or session is None
+            or session.revoked_at is not None
+        ):
             raise UnauthorizedError(code=ErrorCode.SESSION_EXPIRED)
         if code is not None:
             proven = admin.totp_secret is not None and self._accept_code(
@@ -344,8 +356,8 @@ class AdminAuthService:
             raise UnauthorizedError(code=wrong)
         await self.limiter.reset(REAUTH_FAILURES, subject)
         until = self.services.clock.now() + REAUTH_LIFETIME
-        current.session.reauth_until = until
-        current.session.reauth_method = "password" if code is None else "code"
+        session.reauth_until = until
+        session.reauth_method = "password" if code is None else "code"
         await self._record(admin, "admin.reauth", "success", meta)
         await self.session.commit()
         return until

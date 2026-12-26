@@ -112,6 +112,8 @@ The password is requested through a hidden prompt. Never pass it as an argument,
 
 Each takes `--email`, and each is written to the audit log. Superadmin sign-in needs Redis: without it, it answers 503 rather than skip the rate limits.
 
+An account accepts 30 authenticator codes per hour. If someone who knows the password uses them up, sign in with a recovery code and run `admin:reset-password`. Changing `SESSION_TOKEN_KEY` voids every recovery code, so run `admin:reset-mfa` for each superadmin afterwards.
+
 ## Development
 
 | Command | Purpose |

@@ -49,7 +49,8 @@ class Settings(BaseSettings):
     # Secrets shared with the Next.js server and used for MFA
     frontend_service_token: SecretStr = SecretStr("")
     mfa_encryption_key: SecretStr = SecretStr("")
-    # Server key for deriving rotated session tokens. Changing it ends every session.
+    # Server key for deriving rotated session tokens and hashing recovery codes. Changing
+    # it ends every session and voids every recovery code.
     session_token_key: SecretStr = SecretStr("")
 
     # Sessions: visitor refresh slides by VISITOR_SESSION_DAYS, never past the absolute limit

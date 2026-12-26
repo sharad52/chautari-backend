@@ -12,8 +12,8 @@ LOGIN_FAILURES = "admin_login"  # subject: email and IP
 REFRESH_IP = Limit("admin_refresh_ip", 60, 60)
 # Every step that takes a challenge token.
 MFA_IP = Limit("admin_mfa_ip", 30, 900)
-# All codes tried for one account, from every address: a stolen password must not buy
-# unlimited guesses at the second factor.
+# All authenticator codes tried for one account, right or wrong, from every address: a
+# stolen password must not buy unlimited guesses. Recovery codes do not count.
 CODES_PER_ACCOUNT = Limit("admin_codes", 30, 3600)
 CODE_FAILURES = "admin_mfa"  # reserve_attempt; subject: admin id and IP
 REAUTH_FAILURES = "admin_reauth"  # reserve_attempt; subject: session id

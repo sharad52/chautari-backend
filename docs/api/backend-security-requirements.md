@@ -122,7 +122,7 @@ not in the sources; they were decided in §15 D1.
 | ID | Requirement | Source | Status |
 |---|---|---|---|
 | RL-01 | Limits apply per account and per client IP, and per network (/24, /48) for login and signup. | A§10 | **Done** for sign-in (tests), per IPv4 address or IPv6 /64, and 100 per network per hour for logins, signup, resend and forgot-password (D1 sets no number for the last three) |
-| RL-02 | Progressive delays key on account **and** IP together, so an attacker elsewhere cannot lock the owner out. There is no hard account lockout. | A§10 | **Done** (tests) |
+| RL-02 | Progressive delays key on account **and** IP together, so an attacker elsewhere cannot lock the owner out. There is no hard account lockout. | A§10 | **Done** (tests). One exception: 30 authenticator codes per admin account per hour, which only someone with the password can use up; recovery codes still work |
 | RL-03 | A **429** carries `Retry-After` (whole seconds, at least 1) and `retryAfter` in the body with the same value. | API `RateLimited`, `Problem` | **Done** (`RateLimitedError`, test) |
 | RL-04 | Counters are atomic (one Redis script or transaction per check), so parallel requests cannot pass the limit. | Your visitor auth request | **Done** (parallel tests) |
 | RL-05 | When patterns look automated, the backend answers **401** with `captchaRequired: true` and from then on needs a valid `captchaToken`. The provider is chosen with the frontend; until then the backend never sets `captchaRequired` (§15 D4). | API `Problem.captchaRequired`, `LoginRequest.captchaToken`, A§10 | To do |

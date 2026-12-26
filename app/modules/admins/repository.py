@@ -141,6 +141,15 @@ class AdminRepository:
         )
         return revoked is not None
 
+    async def lock_session(self, session_id: UUID) -> AdminSession | None:
+        """Lock the session and re-read it, even if it was loaded before."""
+        return await self.session.scalar(
+            select(AdminSession)
+            .where(AdminSession.id == session_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
     async def is_new_device(self, session: AdminSession) -> bool:
         """True if the admin signed in before, but never with this browser and network."""
         earlier = select(AdminSession.id).where(
