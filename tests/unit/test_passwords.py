@@ -113,11 +113,15 @@ async def test_disabled_checker_never_reports_a_breach() -> None:
 
 def test_create_app_keeps_given_services() -> None:
     from app.core.services import Services  # noqa: PLC0415
+    from app.core.storage import Storage  # noqa: PLC0415
     from app.main import create_app  # noqa: PLC0415
     from tests.helpers import FakeClock, StaticBreachChecker, make_settings  # noqa: PLC0415
 
     services = Services(
-        clock=FakeClock(), hasher=PasswordHasher(**FAST), breach_checker=StaticBreachChecker()
+        clock=FakeClock(),
+        hasher=PasswordHasher(**FAST),
+        breach_checker=StaticBreachChecker(),
+        storage=Storage(make_settings()),
     )
     assert create_app(make_settings(), services=services).state.services is services
 

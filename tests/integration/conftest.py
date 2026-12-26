@@ -10,6 +10,7 @@ import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
@@ -252,7 +253,9 @@ def mailer() -> RecordingMailer:
 
 @pytest.fixture
 def outbox_deps(migrated: Settings, mailer: RecordingMailer) -> OutboxDeps:
-    return OutboxDeps(mailer=mailer, settings=migrated, clock=SystemClock())
+    return OutboxDeps(
+        mailer=mailer, settings=migrated, clock=SystemClock(), storage=Storage(migrated)
+    )
 
 
 @dataclass
@@ -273,6 +276,14 @@ class Api:
         before = len(self.mailer.sent)
         await drain_outbox(self.db, self.deps)
         return self.mailer.sent[before:]
+
+    async def confirm_password(self) -> None:
+        """Every signed-in superadmin has just passed the password check again."""
+        async with self.db.engine.begin() as conn:
+            await conn.execute(
+                text("UPDATE admin_sessions SET reauth_until = :until, reauth_method = 'password'"),
+                {"until": self.clock.now() + timedelta(minutes=5)},
+            )
 
     async def set_status(self, visitor_id: str, status: str) -> None:
         """Disable or enable a visitor, as the admin panel will."""
@@ -308,12 +319,20 @@ async def api(
             memory_kib=migrated.password_hash_memory_kib,
         ),
         breach_checker=breach,
+        storage=Storage(migrated),  # connects to nothing until used
     )
     shared_app.state.services = services
     async with running_client(shared_app) as client:
         client.headers.update(bff_headers(migrated))
-        deps = OutboxDeps(mailer=mailer, settings=migrated, clock=clock)
+        deps = OutboxDeps(mailer=mailer, settings=migrated, clock=clock, storage=services.storage)
         yield Api(client, clock, breach, migrated, db, mailer, deps, services)
+
+
+@pytest.fixture
+def media_api(api: Api, storage: Storage) -> Api:
+    """`api` with a real S3 server behind it."""
+    api.services.storage = api.deps.storage = storage
+    return api
 
 
 VISITOR_PASSWORD = "correct horse battery staple"

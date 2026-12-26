@@ -48,6 +48,7 @@ from app.core.config import Settings
 from app.core.db import Base, Database
 from app.core.ids import new_id
 from app.core.mail import Mailer
+from app.core.storage import Storage
 
 # Failed messages wait 1, 2, 4 ... minutes: the ten attempts span about 8.5 hours, so
 # an email server outage does not lose them.
@@ -90,6 +91,7 @@ class OutboxDeps:
     mailer: Mailer
     settings: Settings
     clock: Clock
+    storage: Storage
 
 
 @dataclass
@@ -98,6 +100,7 @@ class OutboxContext:
     mailer: Mailer
     settings: Settings
     clock: Clock
+    storage: Storage
 
 
 OutboxHandler = Callable[[OutboxContext, dict[str, str]], Awaitable[None]]
@@ -179,7 +182,7 @@ async def process_message(db: Database, deps: OutboxDeps, message_id: UUID) -> b
         kind, attempt = message.kind, message.attempts + 1
         try:
             handler = HANDLERS[message.kind]
-            context = OutboxContext(session, deps.mailer, deps.settings, deps.clock)
+            context = OutboxContext(session, deps.mailer, deps.settings, deps.clock, deps.storage)
             async with asyncio.timeout(MESSAGE_TIMEOUT_S):
                 await handler(context, dict(message.payload))
             message.processed_at = deps.clock.now()

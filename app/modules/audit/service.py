@@ -24,6 +24,7 @@ from app.modules.audit.repository import AuditRepository
 from app.modules.audit.schemas import AuditFilters
 
 MAX_STORED_TEXT = 500
+_BOOKKEEPING = frozenset({"version", "updatedAt", "updatedBy", "publishedAt", "status", "usedBy"})
 _WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
 # Secrets and personal data (F§13): stored as "changed", without the values.
 _SENSITIVE_WORDS = frozenset(
@@ -97,11 +98,12 @@ def _short(value: Any) -> Any:
 
 
 def changes_between(before: dict[str, Any], after: dict[str, Any]) -> list[Change]:
-    """One change per top-level JSON field that differs. Long texts are cut."""
+    """One change per top-level JSON field that differs. Long texts are cut; what every
+    save changes, or what is worked out, is left out."""
     return [
         Change(name, _short(before.get(name)), _short(after.get(name)))
         for name in after
-        if before.get(name) != after[name]
+        if name not in _BOOKKEEPING and before.get(name) != after[name]
     ]
 
 

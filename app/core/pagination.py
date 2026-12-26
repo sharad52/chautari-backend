@@ -4,6 +4,8 @@ add their filters; its response subclasses `PageMetaOut` and adds `items`."""
 from typing import Annotated, Any
 
 from pydantic import Field
+from sqlalchemy import ColumnElement, and_, or_
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.schemas import RequestModel, ResponseModel, plain_line
 
@@ -35,3 +37,12 @@ class PageMetaOut(ResponseModel):
     page_size: int
     total: int
     total_pages: int
+
+
+def has_words(q: str, *columns: InstrumentedAttribute[Any]) -> ColumnElement[bool]:
+    """Every word of `q` is somewhere in one of the columns, in any letter case. What the
+    admin typed is never a pattern: % and _ are ordinary characters."""
+    words = (
+        or_(*(column.icontains(word, autoescape=True) for column in columns)) for word in q.split()
+    )
+    return and_(*words)

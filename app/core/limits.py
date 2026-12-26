@@ -2,7 +2,11 @@
 
 A large `Content-Length` is refused before the body is read. A body without one
 (chunked) is counted while it streams and refused as soon as it passes the limit.
+Single routes, such as the image upload, may take more.
 """
+
+from collections.abc import Mapping
+from contextlib import suppress
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -16,9 +20,16 @@ class _TooLargeError(Exception):
 
 
 class BodySizeLimitMiddleware:
-    def __init__(self, app: ASGIApp, *, max_bytes: int = DEFAULT_MAX_BYTES) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        max_bytes: int = DEFAULT_MAX_BYTES,
+        larger: Mapping[tuple[str, str], int] | None = None,
+    ) -> None:
         self.app = app
         self.max_bytes = max_bytes
+        self.larger = larger or {}
 
     async def _reject(self, scope: Scope, receive: Receive, send: Send) -> None:
         problem = make_problem(413, ErrorCode.PAYLOAD_TOO_LARGE)
@@ -30,13 +41,14 @@ class BodySizeLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
+        limit = self.larger.get((scope["method"], scope["path"]), self.max_bytes)
         for name, value in scope.get("headers", []):
             if name == b"content-length":
                 try:
                     declared = int(value)
                 except ValueError:
-                    declared = self.max_bytes + 1
-                if declared > self.max_bytes:
+                    declared = limit + 1
+                if declared > limit:
                     await self._reject(scope, receive, send)
                     return
 
@@ -48,18 +60,19 @@ class BodySizeLimitMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > self.max_bytes:
+                if received > limit:
                     raise _TooLargeError
             return message
 
         async def tracking_send(message: Message) -> None:
             nonlocal started
+            if received > limit and not started:
+                return  # the app took the refusal for a broken body: ours goes out instead
             if message["type"] == "http.response.start":
                 started = True
             await send(message)
 
-        try:
+        with suppress(_TooLargeError):
             await self.app(scope, counting_receive, tracking_send)
-        except _TooLargeError:
-            if not started:
-                await self._reject(scope, receive, send)
+        if received > limit and not started:
+            await self._reject(scope, receive, send)

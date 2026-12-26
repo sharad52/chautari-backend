@@ -13,6 +13,7 @@ from app.modules.admins.models import (
     AdminUser,
 )
 from app.modules.audit.models import AuditLog
+from app.modules.media.models import Media, MediaUse
 from app.modules.visitors.models import (
     Visitor,
     VisitorActionToken,
@@ -27,6 +28,8 @@ __all__ = [
     "AdminSessionToken",
     "AdminUser",
     "AuditLog",
+    "Media",
+    "MediaUse",
     "OutboxMessage",
     "Visitor",
     "VisitorActionToken",

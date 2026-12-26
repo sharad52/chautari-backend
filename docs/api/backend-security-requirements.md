@@ -143,7 +143,7 @@ not in the sources; they were decided in §15 D1.
 | AC-08 | Pagination is capped at `pageSize` 100; `q` is 1–100 characters; `sort` accepts only the values listed for that endpoint, otherwise **422**. | API parameters | Partial: done for the audit log (tests), with the shared `PageParams`; every other list is to do with its module |
 | AC-09 | Parameterised queries only, through SQLAlchemy. No SQL built from strings, including `sort` and `q`. | CLAUDE.md | To do (each repository) |
 | AC-10 | Path ids are UUIDs and booking numbers match `^HST-[A-HJ-NP-Z2-9]{6}$`; anything else gets 422 (or 404 for a well-formed id that does not exist). | API parameters | Partial: ids are done for the audit log (test); the rest is to do with its module |
-| AC-11 | A JSON request body is limited in size; larger bodies get **413** `payload_too_large` (1 MB, enforced while reading the body, §15 D7). | API `payload_too_large` code | Partial: oversized bodies are refused (test), but one sent in chunks to a real endpoint gets 400 instead of 413 |
+| AC-11 | A JSON request body is limited in size; larger bodies get **413** `payload_too_large` (1 MB, enforced while reading the body, §15 D7). | API `payload_too_large` code | **Done** (tests) |
 
 ## 7. Content integrity
 
@@ -164,14 +164,14 @@ not in the sources; they were decided in §15 D1.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| MU-01 | Accept JPEG, PNG, WebP and AVIF only, decided by magic bytes, not by the filename or `Content-Type`. No SVG, GIF or PDF. | API `MediaUpload`, A§7 Media, A§10 | To do (media) |
-| MU-02 | At most 10 MB, enforced while streaming (never trust `Content-Length`); larger gets **413** `payload_too_large`. | API (413), A§7 | To do |
-| MU-03 | Width and height 400–8000 px each, at most 40 megapixels, checked before full decoding (decompression bombs). | A§7 Media | To do |
-| MU-04 | Re-encode every image, off the event loop. This drops metadata (EXIF, GPS) and anything hidden in the file. | A§10, CLAUDE.md | To do |
-| MU-05 | Store under a random key, never the uploaded filename. Keep a sanitised filename (at most 120 characters) only as data. | A§7, A§10 | To do |
-| MU-06 | Serve from a separate cookieless media host with `nosniff`. Admin-provided `credit` URLs are `https:` only. | A§4, A§7, A§10 | To do |
-| MU-07 | A duplicate upload returns the existing item instead of storing a second copy. | API `POST /admin/media` | To do |
-| MU-08 | Media in use cannot be deleted (**409** `in_use`); deleting unused media needs re-auth. | API, A§7 | To do |
+| MU-01 | Accept JPEG, PNG, WebP and AVIF only, decided by magic bytes, not by the filename or `Content-Type`. No SVG, GIF or PDF. | API `MediaUpload`, A§7 Media, A§10 | **Done** (tests) |
+| MU-02 | At most 10 MB, enforced while streaming (never trust `Content-Length`); larger gets **413** `payload_too_large`. | API (413), A§7 | **Done** (tests) |
+| MU-03 | Width and height 400–8000 px each, at most 40 megapixels, checked before full decoding (decompression bombs). | A§7 Media | **Done** (tests) |
+| MU-04 | Re-encode every image, off the event loop. This drops metadata (EXIF, GPS) and anything hidden in the file. | A§10, CLAUDE.md | **Done** (tests). No malware scan: the uploaded file is never stored, only a new image made from its pixels |
+| MU-05 | Store under a random key, never the uploaded filename. Keep a sanitised filename (at most 120 characters) only as data. | A§7, A§10 | **Done** (tests) |
+| MU-06 | Serve from a separate cookieless media host with `nosniff`. Admin-provided `credit` URLs are `https:` only. | A§4, A§7, A§10 | **Done** in the app (tests): own host (`S3_PUBLIC_URL`), https in production. MinIO sends `nosniff`; with another store the CDN must add it (deployment) |
+| MU-07 | A duplicate upload returns the existing item instead of storing a second copy. | API `POST /admin/media` | **Done** (tests) |
+| MU-08 | Media in use cannot be deleted (**409** `in_use`); deleting unused media needs re-auth. | API, A§7 | **Done** (tests) |
 
 ## 9. Bookings
 

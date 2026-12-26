@@ -17,8 +17,10 @@ from app.core.db import Database
 from app.core.logging import configure_logging
 from app.core.mail import SmtpMailer
 from app.core.outbox import RELAY_JOB_TIMEOUT_S, OutboxDeps, relay_outbox
+from app.core.storage import Storage
 from app.modules.admins import emails as admin_emails  # noqa: F401  # registers handlers
 from app.modules.audit.jobs import CLEAN_AUDIT_LOG_TIMEOUT_S, clean_audit_log
+from app.modules.media import jobs as media_jobs  # noqa: F401  # registers handlers
 from app.modules.visitors import emails  # noqa: F401  # registers handlers
 
 QUEUE_NAME = "chautari"
@@ -56,7 +58,10 @@ async def _startup(ctx: Context) -> None:
     context: dict[str, Any] = ctx  # type: ignore[assignment]
     context["db"] = Database.from_settings(settings)
     context["outbox_deps"] = OutboxDeps(
-        mailer=SmtpMailer(settings), settings=settings, clock=SystemClock()
+        mailer=SmtpMailer(settings),
+        settings=settings,
+        clock=SystemClock(),
+        storage=Storage(settings),
     )
     logger.info("worker_startup", queue=QUEUE_NAME)
 
@@ -66,6 +71,9 @@ async def _shutdown(ctx: Context) -> None:
     database = context.get("db")
     if database is not None:
         await database.dispose()
+    outbox_deps = context.get("outbox_deps")
+    if outbox_deps is not None:
+        await outbox_deps.storage.close()
     logger.info("worker_shutdown", queue=QUEUE_NAME)
 
 

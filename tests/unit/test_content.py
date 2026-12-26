@@ -81,8 +81,15 @@ def test_a_stale_version_is_a_conflict_that_shows_the_stored_item() -> None:
 
 
 def test_changes_between_lists_only_what_changed_and_cuts_long_text() -> None:
-    before = {"name": "A", "days": [1], "text": "x" * 600, "same": 1}
-    after = {"name": "B", "days": [1], "text": "y" * 600, "same": 1, "new": {"note": "z" * 600}}
+    before = {"name": "A", "days": [1], "text": "x" * 600, "same": 1, "version": 1}
+    after = {
+        "name": "B",
+        "days": [1],
+        "text": "y" * 600,
+        "same": 1,
+        "version": 2,
+        "new": {"note": "z" * 600},
+    }
     changes = {change.path: change for change in changes_between(before, after)}
     assert set(changes) == {"name", "text", "new"}
     assert (changes["name"].old, changes["name"].new) == ("A", "B")

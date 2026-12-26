@@ -16,6 +16,7 @@ from app.core.passwords import (
     HibpBreachChecker,
     PasswordHasher,
 )
+from app.core.storage import Storage
 
 
 @dataclass
@@ -23,6 +24,7 @@ class Services:
     clock: Clock
     hasher: PasswordHasher
     breach_checker: BreachChecker
+    storage: Storage
 
 
 def build_services(settings: Settings, http_client: httpx.AsyncClient | None = None) -> Services:
@@ -38,4 +40,5 @@ def build_services(settings: Settings, http_client: httpx.AsyncClient | None = N
             memory_kib=settings.password_hash_memory_kib,
         ),
         breach_checker=checker,
+        storage=Storage(settings),
     )

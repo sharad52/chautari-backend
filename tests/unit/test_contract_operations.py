@@ -31,7 +31,7 @@ def served() -> Json:
     return create_app(make_settings()).openapi()
 
 
-BUILT_PATHS = ("/auth/", "/admin/auth/", "/admin/audit-logs")
+BUILT_PATHS = ("/auth/", "/admin/auth/", "/admin/audit-logs", "/admin/media")
 # In the contract, not built yet: this list must only get shorter.
 NOT_BUILT = {
     ("post", "/admin/auth/password"),
@@ -67,10 +67,11 @@ def resolve(document: Json, schema: Json) -> tuple[set[str], set[str]]:
     return properties, required
 
 
-def json_schema(content_holder: Json) -> Json | None:
-    schema: Json | None = (
-        content_holder.get("content", {}).get("application/json", {}).get("schema")
-    )
+def json_schema(part: Json) -> Json | None:
+    """The body's schema, of JSON or of an upload form."""
+    content = part.get("content", {})
+    body = content.get("application/json") or content.get("multipart/form-data") or {}
+    schema: Json | None = body.get("schema")
     return schema
 
 
@@ -82,9 +83,9 @@ IN_CONTRACT = operations_of(contract())
 OPERATIONS = {key: value for key, value in IN_CONTRACT.items() if key not in NOT_BUILT}
 
 
-def test_all_23_operations_are_compared_and_nothing_else_is_served() -> None:
+def test_all_28_operations_are_compared_and_nothing_else_is_served() -> None:
     assert set(IN_CONTRACT) >= NOT_BUILT
-    assert len(OPERATIONS) == 23
+    assert len(OPERATIONS) == 28
     assert set(operations_of(served(), "/api/v1")) == set(OPERATIONS)
 
 

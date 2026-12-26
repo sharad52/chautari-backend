@@ -29,12 +29,17 @@ from app.core.redis import create_redis
 from app.core.services import Services, build_services
 from app.modules.admins.router import router as admins_router
 from app.modules.audit.router import router as audit_router
+from app.modules.media.router import router as media_router
+from app.modules.media.service import MAX_FILE_BYTES
 from app.modules.visitors.router import router as visitors_router
 from app.worker import QUEUE_NAME
 
 API_PREFIX = "/api/v1"
 
 logger = structlog.get_logger(__name__)
+
+# The form around an uploaded file adds a little to its size.
+LARGER_BODIES = {("POST", "/api/v1/admin/media"): MAX_FILE_BYTES + 65_536}
 
 
 def build_api_router() -> APIRouter:
@@ -43,6 +48,7 @@ def build_api_router() -> APIRouter:
     api.include_router(visitors_router)
     api.include_router(admins_router)
     api.include_router(audit_router)
+    api.include_router(media_router)
     return api
 
 
@@ -64,6 +70,7 @@ def create_app(settings: Settings | None = None, *, services: Services | None = 
             await app.state.redis.aclose()
             await app.state.db.dispose()
             await http_client.aclose()
+            await app.state.services.storage.close()
             logger.info("shutdown")
 
     docs_enabled = not settings.is_production
@@ -85,7 +92,7 @@ def create_app(settings: Settings | None = None, *, services: Services | None = 
     # No CORS: the browser never calls this API, only the Next.js server does.
     # Added innermost first: a request passes RequestContext, then the BFF
     # guard, then the body limit.
-    app.add_middleware(BodySizeLimitMiddleware)
+    app.add_middleware(BodySizeLimitMiddleware, larger=LARGER_BODIES)
     app.add_middleware(BffGuardMiddleware, token=settings.frontend_service_token)
     app.add_middleware(RequestContextMiddleware)
     return app
