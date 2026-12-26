@@ -10,6 +10,8 @@ paths = [
   '''(^|/)__pycache__/''',
   '''(^|/)uv\.lock$''',
 ]
+# The example secret RFC 6238 publishes for its test vectors, and only that value.
+regexes = ['''^GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ$''']
 # .env is deliberately not allowlisted: if it is ever staged by force, the hook must see it.
 
 [[rules]]
