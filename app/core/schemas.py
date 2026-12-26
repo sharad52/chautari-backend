@@ -18,6 +18,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    model_serializer,
 )
 from pydantic.alias_generators import to_camel
 
@@ -104,6 +105,15 @@ class RequestModel(BaseModel):
 class ResponseModel(BaseModel):
     # Built in code from ORM objects (by attribute name), written out in camelCase.
     model_config = ConfigDict(alias_generator=to_camel, from_attributes=True, validate_by_name=True)
+
+
+class SparseModel(BaseModel):
+    """Fields without a value are left out of the JSON: the frontend reads a missing
+    `phone`, not `phone: null`."""
+
+    @model_serializer(mode="wrap")
+    def _leave_out_empty(self, handler):  # type: ignore[no-untyped-def]
+        return {name: value for name, value in handler(self).items() if value is not None}
 
 
 class LoginIn(RequestModel):

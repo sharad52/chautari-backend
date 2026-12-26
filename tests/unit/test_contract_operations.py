@@ -31,7 +31,17 @@ def served() -> Json:
     return create_app(make_settings()).openapi()
 
 
-BUILT_PATHS = ("/auth/", "/admin/auth/", "/admin/audit-logs", "/admin/media")
+BUILT_PATHS = (
+    "/auth/",
+    "/admin/auth/",
+    "/admin/audit-logs",
+    "/admin/media",
+    "/admin/site-settings",
+    "/admin/homepage",
+    "/public/site-settings",
+    "/public/homepage",
+    "/public/regions",
+)
 # In the contract, not built yet: this list must only get shorter.
 NOT_BUILT = {
     ("post", "/admin/auth/password"),
@@ -55,10 +65,14 @@ def operations_of(document: Json, prefix: str = "") -> dict[tuple[str, str], Jso
 
 
 def resolve(document: Json, schema: Json) -> tuple[set[str], set[str]]:
-    """The property names and the required ones, following $ref and allOf."""
+    """The property names and the required ones, following $ref and allOf.
+
+    Of a list: those of its items."""
     if "$ref" in schema:
         name = schema["$ref"].rsplit("/", 1)[1]
         return resolve(document, document["components"]["schemas"][name])
+    if schema.get("type") == "array":
+        return resolve(document, schema["items"])
     properties, required = set(schema.get("properties", {})), set(schema.get("required", []))
     for part in schema.get("allOf", []):
         more_properties, more_required = resolve(document, part)
@@ -83,9 +97,9 @@ IN_CONTRACT = operations_of(contract())
 OPERATIONS = {key: value for key, value in IN_CONTRACT.items() if key not in NOT_BUILT}
 
 
-def test_all_28_operations_are_compared_and_nothing_else_is_served() -> None:
+def test_all_36_operations_are_compared_and_nothing_else_is_served() -> None:
     assert set(IN_CONTRACT) >= NOT_BUILT
-    assert len(OPERATIONS) == 28
+    assert len(OPERATIONS) == 36
     assert set(operations_of(served(), "/api/v1")) == set(OPERATIONS)
 
 

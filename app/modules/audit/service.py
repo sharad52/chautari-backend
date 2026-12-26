@@ -119,7 +119,7 @@ class AuditService:
         outcome: Literal["success", "failure"],
         *,
         meta: RequestMeta | None,
-        entity: tuple[str, str] | None = None,
+        entity: tuple[str, str | None] | None = None,
         changes: Sequence[Change] = (),
     ) -> None:
         """Add an entry to the caller's transaction. `meta` is None for commands."""
