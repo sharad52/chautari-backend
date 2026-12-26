@@ -5540,6 +5540,79 @@
         "title": "PublicTestimonialPageOut",
         "type": "object"
       },
+      "QuoteIn": {
+        "additionalProperties": false,
+        "properties": {
+          "departureId": {
+            "format": "uuid",
+            "title": "Departureid",
+            "type": "string"
+          },
+          "packageId": {
+            "format": "uuid",
+            "title": "Packageid",
+            "type": "string"
+          },
+          "people": {
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "People",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "packageId",
+          "departureId",
+          "people"
+        ],
+        "title": "QuoteIn",
+        "type": "object"
+      },
+      "QuoteOut": {
+        "properties": {
+          "departureId": {
+            "format": "uuid",
+            "title": "Departureid",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "packageId": {
+            "format": "uuid",
+            "title": "Packageid",
+            "type": "string"
+          },
+          "people": {
+            "title": "People",
+            "type": "integer"
+          },
+          "pricePerPerson": {
+            "$ref": "#/components/schemas/MoneyOut"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyOut"
+          }
+        },
+        "required": [
+          "id",
+          "packageId",
+          "departureId",
+          "people",
+          "pricePerPerson",
+          "total",
+          "expiresAt"
+        ],
+        "title": "QuoteOut",
+        "type": "object"
+      },
       "ReauthIn": {
         "additionalProperties": false,
         "properties": {
@@ -11250,6 +11323,47 @@
         "summary": "Verify Email",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/bookings/quote": {
+      "post": {
+        "operationId": "create_quote_api_v1_bookings_quote_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Quote",
+        "tags": [
+          "bookings"
         ]
       }
     },

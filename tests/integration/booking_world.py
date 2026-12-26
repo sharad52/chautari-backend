@@ -1,11 +1,14 @@
-"""A published package with a date, as the booking tests need it."""
+"""A trip to book and a visitor who books it."""
 
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
+import httpx
 from sqlalchemy import text
 
 from app.core.dates import nepal_date
+from tests.integration.conftest import Api, VerifiedVisitor
 from tests.integration.content_world import World
 
 
@@ -41,3 +44,50 @@ async def seats(world: World, date_id: str) -> tuple[int, int]:
             )
         ).one()
     return row[0], row[1]
+
+
+@dataclass
+class Traveller:
+    """A signed-in visitor who books. `wait` moves the clock and keeps them signed in."""
+
+    api: Api
+    visitor: VerifiedVisitor
+
+    async def call(
+        self, method: str, path: str, json: Any = None, key: str | None = None, **params: Any
+    ) -> httpx.Response:
+        headers = self.visitor.auth | ({"Idempotency-Key": key} if key else {})
+        return await self.api.client.request(
+            method, f"/api/v1/{path}", json=json, params=params, headers=headers
+        )
+
+    async def wait(self, **delta: float) -> None:
+        self.api.clock.advance(**delta)
+        body = {"refreshToken": self.visitor.refresh_token}
+        renewed = await self.api.client.post("/api/v1/auth/refresh", json=body)
+        assert renewed.status_code == 200, renewed.text
+        self.visitor.access_token = renewed.json()["accessToken"]
+        self.visitor.refresh_token = renewed.json()["refreshToken"]
+
+    async def ask_price(self, trip: "Trip", people: int = 2, **more: Any) -> httpx.Response:
+        body = {"packageId": trip.package["id"], "departureId": trip.date["id"], "people": people}
+        return await self.call("POST", "bookings/quote", body | more)
+
+    async def quote(self, trip: "Trip", people: int = 2) -> dict[str, Any]:
+        made = await self.ask_price(trip, people)
+        assert made.status_code == 201, made.text
+        quote: dict[str, Any] = made.json()
+        return quote
+
+
+@dataclass
+class Trip:
+    """A published package and one of its dates."""
+
+    package: dict[str, Any]
+    date: dict[str, Any]
+
+
+async def make_trip(world: World, **date: Any) -> Trip:
+    package = await world.add("packages", publish=True)
+    return Trip(package, await add_date(world, package, **date))

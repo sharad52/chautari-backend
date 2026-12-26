@@ -1,0 +1,6 @@
+"""Limits per visitor (D1). They fail open: without Redis people can still book, and the
+seats are safe in PostgreSQL."""
+
+from app.core.ratelimit import Limit
+
+QUOTES = Limit("quote", 30, 3600)

@@ -13,6 +13,7 @@ from app.modules.admins.models import (
     AdminUser,
 )
 from app.modules.audit.models import AuditLog
+from app.modules.bookings.models import Booking, IdempotencyKey, Quote
 from app.modules.catalog.models import (
     Departure,
     Destination,
@@ -40,12 +41,14 @@ __all__ = [
     "AdminSessionToken",
     "AdminUser",
     "AuditLog",
+    "Booking",
     "Departure",
     "Destination",
     "Faq",
     "Guide",
     "GuideDestination",
     "HomepageSection",
+    "IdempotencyKey",
     "Media",
     "MediaUse",
     "OldSlug",
@@ -53,6 +56,7 @@ __all__ = [
     "Package",
     "PackageGuide",
     "Page",
+    "Quote",
     "Region",
     "Route",
     "SiteSettings",

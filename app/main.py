@@ -29,6 +29,7 @@ from app.core.redis import create_redis
 from app.core.services import Services, build_services
 from app.modules.admins.router import router as admins_router
 from app.modules.audit.router import router as audit_router
+from app.modules.bookings.router import router as bookings_router
 from app.modules.catalog.public_router import public_router as catalog_public_router
 from app.modules.catalog.router import admin_router as catalog_admin_router
 from app.modules.editorial.public import public_router as editorial_public_router
@@ -52,6 +53,7 @@ def build_api_router() -> APIRouter:
     """The versioned API. Module routers (auth, admin, public, ...) are added here."""
     api = APIRouter(prefix=API_PREFIX)
     api.include_router(visitors_router)
+    api.include_router(bookings_router)
     api.include_router(admins_router)
     api.include_router(audit_router)
     api.include_router(media_router)

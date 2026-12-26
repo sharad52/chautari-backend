@@ -67,6 +67,7 @@ MINIO_IMAGE = "scnd/minio-mirror:RELEASE.2025-09-07T16-13-09Z"
 TEST_RUN_LOCK = 727201
 
 if TYPE_CHECKING:
+    from tests.integration.booking_world import Traveller, Trip
     from tests.integration.content_world import World
 
 
@@ -82,7 +83,10 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 @event.listens_for(Engine, "do_connect")
 def _use_test_schema(_dialect: Any, _record: Any, _args: Any, params: dict[str, Any]) -> None:
-    params.setdefault("server_settings", {})["search_path"] = TEST_SCHEMA
+    # A test run has nothing to lose in a power cut, so no commit waits for the disk.
+    params.setdefault("server_settings", {}).update(
+        {"search_path": TEST_SCHEMA, "synchronous_commit": "off"}
+    )
 
 
 @contextmanager
@@ -121,7 +125,7 @@ def postgres_url() -> Iterator[str]:
         password=random_secret(),
         dbname="chautari_test",
         driver="asyncpg",
-    ) as container:
+    ).with_command("postgres -c fsync=off -c full_page_writes=off") as container:
         yield container.get_connection_url()
 
 
@@ -370,7 +374,7 @@ async def make_verified_visitor(
         "termsVersion": "2026-12",
     }
     assert (await api.client.post("/api/v1/auth/signup", json=body)).status_code == 202
-    (message,) = await api.deliver()
+    (message,) = [sent for sent in await api.deliver() if sent.to == email]
     token = message.text.split("#token=", 1)[1].split()[0]
     verified = await api.client.post("/api/v1/auth/verify-email", json={"token": token})
     assert verified.status_code == 200
@@ -499,3 +503,17 @@ def world(api: Api, signed_in_admin: EnrolledAdmin) -> "World":
     from tests.integration.content_world import World  # noqa: PLC0415  # it imports this file
 
     return World(api, signed_in_admin)
+
+
+@pytest.fixture
+async def trip(world: "World", site: str) -> "Trip":  # the regions come first
+    from tests.integration.booking_world import make_trip  # noqa: PLC0415  # it imports this file
+
+    return await make_trip(world)
+
+
+@pytest.fixture
+def traveller(api: Api, verified_visitor: VerifiedVisitor) -> "Traveller":
+    from tests.integration.booking_world import Traveller  # noqa: PLC0415  # it imports this file
+
+    return Traveller(api, verified_visitor)
