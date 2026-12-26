@@ -23,6 +23,7 @@ from tests.integration.test_admin_sessions import (
     AUTH,
     last_audit,
     me,
+    reauth,
     refresh,
     refused,
     second_session,
@@ -114,6 +115,7 @@ async def test_the_new_password_has_rules(api: Api, enrolled_admin: EnrolledAdmi
     token = enrolled_admin.access_token
     same = await change(api, token, new=ADMIN_PASSWORD)
     assert field_of(same) == (422, "newPassword", "reused")
+    assert await last_audit(api) == ("admin.password.change", "failure")
     assert field_of(await change(api, token, new="password123456"))[1:] == (
         "newPassword",
         "breached",
@@ -309,7 +311,10 @@ async def test_new_recovery_codes(api: Api, enrolled_admin: EnrolledAdmin) -> No
     assert refused(await new_codes(api, token)) == (403, "reauth_required")
     assert await use_code(api, enrolled_admin.recovery_codes[0]) == 200
     await api.deliver()
+    # The new codes sign in without the app, so the password is not enough to get them.
     await api.confirm_password()
+    assert refused(await new_codes(api, token)) == (403, "reauth_required")
+    await reauth(api, token, code=enrolled_admin.code(api))
     made = await new_codes(api, token)
     assert made.status_code == 200, made.text
     assert await last_audit(api) == ("admin.recovery_codes.new", "success")
@@ -333,7 +338,7 @@ async def test_new_recovery_codes(api: Api, enrolled_admin: EnrolledAdmin) -> No
 
 
 async def test_new_codes_while_an_old_one_is_used(api: Api, enrolled_admin: EnrolledAdmin) -> None:
-    await api.confirm_password()
+    await reauth(api, enrolled_admin.access_token, code=enrolled_admin.code(api))
     body = {
         "mfaToken": await admin_challenge(api),
         "recoveryCode": enrolled_admin.recovery_codes[0],

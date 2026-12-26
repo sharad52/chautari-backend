@@ -49,6 +49,20 @@ class AdminSecurityService(AdminActions):
             raise UnauthorizedError(code=ErrorCode.SESSION_EXPIRED)
         return admin, session
 
+    def _require_code(self, session: AdminSession) -> None:
+        """The recent re-auth must have been a code: a stolen session and the password must
+        not be enough to replace the second factor, nor to get recovery codes for it."""
+        if session.reauth_method != "code":
+            raise ForbiddenError(code=ErrorCode.REAUTH_REQUIRED)
+
+    async def _refuse(
+        self, admin: AdminUser, action: str, meta: RequestMeta, error: ValidationFailedError
+    ) -> ValidationFailedError:
+        """Leave an entry although nothing changes. Not a wrong secret: no alert."""
+        await self._record(admin, action, "failure", meta)
+        await self.session.commit()
+        return error
+
     async def change_password(
         self, current: CurrentAdmin, current_password: str, new_password: str, meta: RequestMeta
     ) -> None:
@@ -63,13 +77,15 @@ class AdminSecurityService(AdminActions):
             raise incorrect
         await self.limiter.reset(PASSWORD_FAILURES, subject)
         if new_password == current_password:
-            raise _refused("newPassword", "reused", "Choose a password you do not use now.")
+            reused = _refused("newPassword", "reused", "Choose a password you do not use now.")
+            raise await self._refuse(current.admin, action, meta, reused)
         if await self.services.breach_checker.is_breached(new_password):
-            raise _refused("newPassword", "breached", BREACHED_MESSAGE)
+            breached = _refused("newPassword", "breached", BREACHED_MESSAGE)
+            raise await self._refuse(current.admin, action, meta, breached)
         password_hash = await self.services.hasher.hash(new_password)
         admin, session = await self._locked(current)
         if admin.password_hash != checked_hash:  # changed during the check
-            raise incorrect
+            raise await self._refuse(admin, action, meta, incorrect)
         now = self.services.clock.now()
         admin.password_hash = password_hash
         admin.updated_at = now
@@ -84,7 +100,8 @@ class AdminSecurityService(AdminActions):
         await self._commit_and_kick()
 
     async def new_recovery_codes(self, current: CurrentAdmin, meta: RequestMeta) -> list[str]:
-        admin, _ = await self._locked(current)
+        admin, session = await self._locked(current)
+        self._require_code(session)
         codes = await self._replace_recovery_codes(admin, self.services.clock.now())
         about = {"admin_id": str(admin.id)}
         await add_outbox_message(self.session, emails.NEW_RECOVERY_CODES, about)
@@ -121,11 +138,9 @@ class AdminSecurityService(AdminActions):
         self, current: CurrentAdmin, meta: RequestMeta
     ) -> tuple[str, str]:
         """A new secret and its QR code text, shown once. The current app stays valid until
-        the new one is confirmed. The caller has checked for a recent re-auth; here it must
-        have been a code, so that a stolen session and the password are not enough."""
+        the new one is confirmed. The caller has checked that the re-auth is recent."""
         admin, session = await self._locked(current)
-        if session.reauth_method != "code":
-            raise ForbiddenError(code=ErrorCode.REAUTH_REQUIRED)
+        self._require_code(session)
         secret = totp.new_secret()
         admin.new_totp_secret = crypto.encrypt(self.settings.mfa_encryption_key, secret)
         admin.new_totp_expires_at = self.services.clock.now() + MOVE_LIFETIME

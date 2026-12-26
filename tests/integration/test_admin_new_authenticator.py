@@ -1,5 +1,6 @@
 """Moving to a new authenticator app while signed in (F§13)."""
 
+import asyncio
 from typing import Any
 
 import httpx
@@ -176,3 +177,35 @@ async def test_a_recovery_code_is_proof_for_5_minutes(
 async def test_an_ordinary_sign_in_is_no_proof(api: Api, enrolled_admin: EnrolledAdmin) -> None:
     session = await second_session(api, enrolled_admin)
     assert refused(await start(api, session["accessToken"])) == (403, "reauth_required")
+
+
+async def test_a_stolen_session_and_the_password_cannot_replace_the_app(
+    api: Api, enrolled_admin: EnrolledAdmin
+) -> None:
+    """The way round: new recovery codes, then a sign-in with one of them as the proof."""
+    stolen = enrolled_admin.access_token
+    await reauth(api, stolen, password=ADMIN_PASSWORD)
+    refusal = await api.client.post(f"{AUTH}/mfa/recovery-codes", headers=bearer(stolen))
+    assert refused(refusal) == (403, "reauth_required")
+    assert refused(await start(api, stolen)) == (403, "reauth_required")
+    assert (await sign_in(api, recoveryCode=enrolled_admin.recovery_codes[0])).status_code == 200
+
+
+async def test_confirmed_twice_at_once(api: Api, enrolled_admin: EnrolledAdmin) -> None:
+    secret = await started(api, enrolled_admin)
+    code = shown(api, secret)
+    answers = await asyncio.gather(
+        *(confirm(api, enrolled_admin.access_token, code) for _ in range(2))
+    )
+    assert sorted(answer.status_code for answer in answers) == [204, 409]
+
+
+async def test_disabling_on_the_server_forgets_the_new_app(
+    api: Api, enrolled_admin: EnrolledAdmin
+) -> None:
+    await started(api, enrolled_admin)
+    async with api.db.sessionmaker() as session:
+        await AdminAccountService(session, api.services).disable(ADMIN_EMAIL, force=True)
+    async with api.db.engine.connect() as conn:
+        query = "SELECT new_totp_secret, new_totp_expires_at FROM admin_users"
+        assert (await conn.execute(text(query))).one() == (None, None)

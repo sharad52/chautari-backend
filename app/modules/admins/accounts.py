@@ -112,6 +112,8 @@ class AdminAccountService:
             raise AccountError(msg)
         now = self.services.clock.now()
         admin.status = "disabled"
+        admin.new_totp_secret = None
+        admin.new_totp_expires_at = None
         admin.updated_at = now
         await self._end_sign_ins(admin, "disabled", now)
         await self._finish("admin.disable", admin.id)

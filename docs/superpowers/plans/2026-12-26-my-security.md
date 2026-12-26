@@ -21,7 +21,12 @@
 
 ## Proposed contract changes
 
-None. One fact for the frontend: with Redis down, changing the password and confirming a new app answer 503 `server`, like the other admin steps that check a secret (SA-11).
+Found by the review, to agree with the frontend:
+
+- `POST /admin/auth/mfa/recovery-codes`: the summary should say "re-auth made with a code; a password re-auth gives 403 `reauth_required`", as for `/mfa/rotate`. Otherwise a stolen session and the password could make new codes, sign in with one, and replace the app. **Frontend:** `runNewRecoveryCodes` answers `method: 'code'`, and `RecoveryCodes.tsx` opens the dialog with `isCodeOnly`. Until then the dialog opens again after a password; "Use a code from the app instead" works.
+- `POST /admin/auth/mfa/rotate/confirm`: add 429 (wrong codes are limited). The frontend handles it already.
+
+One fact for the frontend: with Redis down, changing the password and confirming a new app answer 503 `server`, like the other admin steps that check a secret (SA-11).
 
 ## Global Constraints
 

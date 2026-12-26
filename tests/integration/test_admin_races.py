@@ -153,6 +153,10 @@ async def test_thirty_codes_per_account_from_any_address_but_recovery_codes_stil
 async def test_codes_and_reauth_answer_503_when_redis_is_down(
     api: Api, enrolled_admin: EnrolledAdmin
 ) -> None:
+    proof = {"code": enrolled_admin.code(api)}
+    owner = enrolled_admin.auth
+    assert (await api.client.post(f"{AUTH}/reauth", json=proof, headers=owner)).status_code == 200
+    assert (await api.client.post(f"{AUTH}/mfa/rotate", headers=owner)).status_code == 200
     code = {"mfaToken": await admin_challenge(api), "code": enrolled_admin.code(api)}
     settings = api.settings.model_copy(update={"redis_url": UNREACHABLE_REDIS_URL})
     async with running_client(create_app(settings, services=api.services)) as client:
@@ -162,4 +166,8 @@ async def test_codes_and_reauth_answer_503_when_redis_is_down(
             f"{AUTH}/reauth", json={"password": ADMIN_PASSWORD}, headers=enrolled_admin.auth
         )
         me = await client.get(f"{AUTH}/me", headers=enrolled_admin.auth)
+        move = await client.post(f"{AUTH}/mfa/rotate/confirm", json=proof, headers=owner)
+        passwords = {"currentPassword": ADMIN_PASSWORD, "newPassword": NEW_PASSWORD}
+        change = await client.post(f"{AUTH}/password", json=passwords, headers=owner)
+    assert (move.status_code, change.status_code) == (503, 503)
     assert (verify.status_code, reauth.status_code, me.status_code) == (503, 503, 200)
