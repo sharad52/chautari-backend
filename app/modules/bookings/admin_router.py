@@ -6,9 +6,15 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 
 from app.core.db import SessionDep
+from app.modules.admins.editor import EditorDep
 from app.modules.admins.sessions import current_admin
 from app.modules.bookings.admin import AdminBookingService
-from app.modules.bookings.schemas import AdminBookingFilters, AdminBookingOut, AdminBookingPageOut
+from app.modules.bookings.schemas import (
+    AdminBookingFilters,
+    AdminBookingOut,
+    AdminBookingPageOut,
+    BookingStatusChangeIn,
+)
 
 admin_router = APIRouter(
     prefix="/admin", tags=["admin sales"], dependencies=[Depends(current_admin)]
@@ -33,3 +39,13 @@ async def list_bookings(
 @admin_router.get("/bookings/{id}")
 async def get_booking(id: UUID, service: AdminBookingServiceDep) -> AdminBookingOut:  # noqa: A002
     return await service.get(id)
+
+
+@admin_router.post("/bookings/{id}/status")
+async def change_booking_status(
+    id: UUID,  # noqa: A002
+    body: BookingStatusChangeIn,
+    editor: EditorDep,
+    service: AdminBookingServiceDep,
+) -> AdminBookingOut:
+    return await service.change(editor, id, body)

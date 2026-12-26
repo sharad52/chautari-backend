@@ -184,6 +184,16 @@ class BookingRepository:
             Payment, payment_id, with_for_update=lock or None, populate_existing=True
         )
 
+    async def payment_that_paid(self, booking_id: UUID) -> Payment | None:
+        """Not just one that succeeded: another may have arrived when it was paid already."""
+        query = (
+            select(Payment)
+            .join(PaymentEvent, PaymentEvent.payment_id == Payment.id)
+            .where(Payment.booking_id == booking_id, PaymentEvent.result == "applied")
+            .where(PaymentEvent.outcome == "paid")
+        )
+        return await self.session.scalar(query.limit(1))
+
     async def payments_of(self, booking_ids: Sequence[UUID]) -> Sequence[Payment]:
         """The oldest first."""
         query = (

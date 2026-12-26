@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import Field
 
-from app.core.fields import MoneyOut, Phone, free_text
+from app.core.fields import MoneyOut, Phone, Version, free_text
 from app.core.pagination import PageMetaOut, PageParams, SearchText
 from app.core.schemas import Email, FullName, RequestModel, ResponseModel, SparseModel
 from app.modules.bookings.models import Booking, Payment, Quote
@@ -203,6 +203,14 @@ class AdminBookingFilters(BookingFilters):
 class AdminBookingOut(BookingOut):
     visitor_id: UUID
     allowed_transitions: list[BookingStatus]
+
+
+class BookingStatusChangeIn(RequestModel):
+    """`to` is only asked for: whether the booking may go there is decided here."""
+
+    to: BookingStatus
+    reason: Annotated[str, free_text(500)] = ""
+    version: Version
 
 
 class AdminBookingPageOut(PageMetaOut):

@@ -2341,6 +2341,42 @@
         "title": "BookingPageOut",
         "type": "object"
       },
+      "BookingStatusChangeIn": {
+        "additionalProperties": false,
+        "description": "`to` is only asked for: whether the booking may go there is decided here.",
+        "properties": {
+          "reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          },
+          "to": {
+            "enum": [
+              "pending_payment",
+              "pending_confirmation",
+              "confirmed",
+              "cancellation_requested",
+              "cancelled",
+              "declined",
+              "expired"
+            ],
+            "title": "To",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "to",
+          "version"
+        ],
+        "title": "BookingStatusChangeIn",
+        "type": "object"
+      },
       "CancellationRequestIn": {
         "additionalProperties": false,
         "properties": {
@@ -8294,6 +8330,59 @@
           }
         },
         "summary": "Get Booking",
+        "tags": [
+          "admin sales"
+        ]
+      }
+    },
+    "/api/v1/admin/bookings/{id}/status": {
+      "post": {
+        "operationId": "change_booking_status_api_v1_admin_bookings__id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingStatusChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBookingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Booking Status",
         "tags": [
           "admin sales"
         ]

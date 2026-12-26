@@ -7,11 +7,21 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import Clock
-from app.core.errors import NotFoundError
+from app.core.content import check_version
+from app.core.errors import ConflictError, ErrorCode, NotFoundError
+from app.core.outbox import add_outbox_message
+from app.modules.admins.contact import active_admin_ids
+from app.modules.admins.editor import Editor
+from app.modules.admins.service import actor_of
+from app.modules.bookings.emails import BOOKING_DECIDED, REFUND_DECIDED
 from app.modules.bookings.holds import HoldService, moves_of
 from app.modules.bookings.models import Booking
 from app.modules.bookings.repository import BookingRepository
-from app.modules.bookings.schemas import AdminBookingFilters, AdminBookingOut
+from app.modules.bookings.schemas import (
+    AdminBookingFilters,
+    AdminBookingOut,
+    BookingStatusChangeIn,
+)
 
 
 class AdminBookingService:
@@ -33,7 +43,45 @@ class AdminBookingService:
         if await self.holds.release(booking.departure_id):
             await self.session.commit()
             booking = await self.repo.booking(booking_id)
-        return (await self._show_all([booking]))[0]
+        return await self._show(booking)
+
+    async def change(
+        self, editor: Editor, booking_id: UUID, body: BookingStatusChangeIn
+    ) -> AdminBookingOut:
+        found = await self._booking(booking_id)
+        await self.holds.release(found.departure_id)
+        date = await self.holds.seats.lock(found.departure_id)
+        booking = await self.repo.booking(booking_id, lock=True)
+        shown = await self._show(booking)
+        check_version(booking, body.version, lambda: shown.model_dump(mode="json", by_alias=True))
+        old = booking.status
+        if body.to not in moves_of(old, "admin"):
+            raise ConflictError
+        if body.to == "confirmed" and date.status == "cancelled":
+            raise ConflictError(code=ErrorCode.DEPARTURE_CANCELLED)
+        if (old, body.to) == ("confirmed", "cancelled"):
+            editor.require_reauth(self.clock.now())
+        refused = (old, body.to) == ("cancellation_requested", "confirmed")
+        booking.decision_reason = body.reason or None
+        await self.holds.statuses.change(
+            date, booking, body.to, actor_of(editor.admin), editor.meta
+        )
+        if refused:  # only now: a booking with this status always has its request
+            booking.cancel_reason = booking.cancel_requested_at = None
+        await self._tell(booking, "refused" if refused else body.to)
+        shown = await self._show(booking)
+        await self.session.commit()
+        return shown
+
+    async def _tell(self, booking: Booking, decision: str) -> None:
+        about = {"booking_id": str(booking.id)}
+        said = {"decision": decision, "version": str(booking.version)}
+        await add_outbox_message(self.session, BOOKING_DECIDED, about | said)
+        if booking.paid_amount and decision in {"declined", "cancelled"}:
+            # One message for each person, so a failing address does not stop the others.
+            for admin_id in await active_admin_ids(self.session):
+                who = {"admin_id": str(admin_id)}
+                await add_outbox_message(self.session, REFUND_DECIDED, about | who)
 
     async def _booking(self, booking_id: UUID) -> Booking:
         found = await self.repo.find_booking(booking_id)
@@ -41,7 +89,11 @@ class AdminBookingService:
             raise NotFoundError
         return found
 
+    async def _show(self, booking: Booking) -> AdminBookingOut:
+        return (await self._show_all([booking]))[0]
+
     async def _show_all(self, bookings: Sequence[Booking]) -> Sequence[AdminBookingOut]:
+        await self.session.flush()
         payments = await self.repo.payments_by_booking(bookings)
         now = self.clock.now()
         return [
