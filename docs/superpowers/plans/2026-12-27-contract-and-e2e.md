@@ -32,6 +32,7 @@
 - Found by Task 1, in the document only; the frontend handles all of it already. Waiting for the owner, and until then listed in `tests/contract.py`:
   - `PublicGuide`: remove `additionalProperties: false`. `PublicGuideDetail` extends it, so as written no guide page can match.
   - `HomepageSection.data`: give each of the five `oneOf` parts `additionalProperties: false`. As written most sections match several parts, which `oneOf` forbids.
+  - `PublicSiteSettings`: name the fields of `contact`, `social` and `emergencyNumbers` as `SiteSettingsUpdate` does. As written they are open objects, so a private field there would be allowed.
   - Add 409 to `DELETE /admin/faqs/{id}` and `DELETE /admin/testimonials/{id}` (`in_use`: the homepage shows it) and to `DELETE /admin/auth/sessions/{id}` (its summary already says so).
   - Add 404 to `GET` and `PUT /admin/site-settings` and `GET /public/site-settings` (no settings saved yet).
 

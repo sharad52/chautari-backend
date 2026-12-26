@@ -9,6 +9,7 @@ import os
 import re
 import sys
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from functools import cache
 from pathlib import Path
@@ -25,7 +26,7 @@ CONTRACT = ROOT / "docs" / "api" / "openapi.yaml"
 PREFIX = "/api/v1"
 METHODS = {"get", "post", "put", "patch", "delete"}
 # What any operation may answer: the contract does not repeat these everywhere.
-ALWAYS = {401, 403, 405, 413, 422, 429, 500, 503}
+ALWAYS = {401, 403, 405, 413, 422, 429, 503}
 # Proposed to the frontend, not yet in the contract (docs/superpowers/plans/
 # 2026-12-27-contract-and-e2e.md). Remove each line once the contract has it.
 PROPOSED_STATUSES = {
@@ -94,6 +95,10 @@ def _components() -> Json:
     del schemas["PublicGuide"]["additionalProperties"]
     for part in schemas["HomepageSection"]["properties"]["data"]["oneOf"]:
         part["additionalProperties"] = False
+    # And the public settings leave these three open. The admin's schema names their fields.
+    settings = schemas["SiteSettingsUpdate"]["properties"]
+    for name in ("contact", "social", "emergencyNumbers"):
+        schemas["PublicSiteSettings"]["properties"][name] = copy.deepcopy(settings[name])
     for schema in schemas.values():
         _close_inside(schema)
     return components
@@ -203,6 +208,17 @@ def _check_or_note(response: httpx.Response) -> None:
             raise
         with Path(found).open("a", encoding="utf-8") as notes:
             notes.write(f"{exc}\n")
+
+
+@contextmanager
+def expecting_a_failure(client: httpx.AsyncClient) -> Iterator[None]:
+    """For a test that makes the API fail on purpose: a 500 is in no contract."""
+    hooks = client.event_hooks
+    client.event_hooks = {"response": []}
+    try:
+        yield
+    finally:
+        client.event_hooks = hooks
 
 
 def operations() -> set[Operation]:

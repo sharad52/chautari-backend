@@ -14,6 +14,7 @@ from app.core.errors import ValidationFailedError
 from app.core.ids import new_id
 from app.modules.media.models import Media
 from app.modules.media.service import UPLOADS, MediaUses
+from tests.contract import expecting_a_failure
 from tests.images import BLUE, RED, picture
 from tests.integration.conftest import Api, EnrolledAdmin
 
@@ -190,7 +191,8 @@ async def test_a_file_that_cannot_be_stored_leaves_no_record(
         raise ConnectionError
 
     monkeypatch.setattr(media_api.services.storage, "put", fails)
-    assert (await upload(media_api, signed_in_admin)).status_code == 500
+    with expecting_a_failure(media_api.client):
+        assert (await upload(media_api, signed_in_admin)).status_code == 500
     monkeypatch.undo()
     await uploaded(media_api, signed_in_admin)
 
@@ -208,7 +210,8 @@ async def test_a_lost_connection_while_saving_never_costs_the_file(
             raise ConnectionError
 
     monkeypatch.setattr(AsyncSession, "commit", commit_then_fail)
-    assert (await upload(media_api, signed_in_admin)).status_code == 500
+    with expecting_a_failure(media_api.client):
+        assert (await upload(media_api, signed_in_admin)).status_code == 500
     monkeypatch.undo()
     item = await uploaded(media_api, signed_in_admin)
     async with httpx.AsyncClient() as client:

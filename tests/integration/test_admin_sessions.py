@@ -1,6 +1,7 @@
 """Superadmin sessions and re-authentication (SS-03..SS-09, SS-11, SA-08)."""
 
 import asyncio
+import json
 from typing import Any
 
 import httpx
@@ -301,10 +302,22 @@ async def test_exactly_one_of_password_and_code(
 
 
 @pytest.mark.parametrize("area", ["/api/v1/auth", AUTH])
-@pytest.mark.parametrize("token", ["", "revoked-refresh-token", "x" * 600])
+@pytest.mark.parametrize(
+    "token",
+    ["", "revoked-refresh-token", "x" * 600]
+    + [
+        prefix + rest
+        for prefix in ("hst_vr_", "hst_ar_")
+        for rest in ("", "\x00", "नमस्ते", "\ud800", "x" * 5000)
+    ],
+    ids=ascii,
+)
 async def test_a_refresh_token_of_any_shape_gives_401(api: Api, area: str, token: str) -> None:
     """A damaged or old cookie must lead to the login page. The frontend knows only a 401 as
     "signed out"; anything else is an error page that comes back until the cookie is gone."""
     for path in ("refresh", "logout"):
-        answer = await api.client.post(f"{area}/{path}", json={"refreshToken": token})
+        # Written out here: httpx itself cannot send half a surrogate pair.
+        body = json.dumps({"refreshToken": token})
+        headers = {"Content-Type": "application/json"}
+        answer = await api.client.post(f"{area}/{path}", content=body, headers=headers)
         assert refused(answer) == (401, "unauthorized")

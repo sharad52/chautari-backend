@@ -49,7 +49,8 @@ def new_token(prefix: TokenPrefix) -> str:
 
 
 def hash_token(token: str) -> bytes:
-    return hashlib.sha256(token.encode()).digest()
+    # JSON can carry half a surrogate pair, which plain UTF-8 refuses with an error.
+    return hashlib.sha256(token.encode(errors="surrogatepass")).digest()
 
 
 def derive_token(key: SecretStr, parent: str, label: str, prefix: TokenPrefix) -> str:

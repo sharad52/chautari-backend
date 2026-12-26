@@ -53,7 +53,7 @@ async def test_there_is_one_account_for_every_test(api: Api) -> None:
     await add(api)
     async with api.db.sessionmaker() as session:
         assert await session.scalar(select(func.count()).select_from(Visitor)) == 61
-        assert await session.scalar(select(func.count()).select_from(AdminUser)) == 83
+        assert await session.scalar(select(func.count()).select_from(AdminUser)) == 85
 
 
 async def test_it_refuses_another_database(api: Api) -> None:

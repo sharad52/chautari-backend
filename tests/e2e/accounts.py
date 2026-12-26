@@ -22,12 +22,13 @@ ADMIN_PASSWORD = "e2e owner password"
 ADMIN_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # gitleaks:allow
 PROJECTS = ("desktop", "mobile")
 
-# One account for each test and screen size, so that tests never meet.
+# One account for each test and screen size, so that tests never meet. Superadmin 40 is
+# for switch-over.spec.ts.
 VISITORS = ["visitor@e2e.example.com"] + [
     f"visitor-{n}-{project}@e2e.example.com" for n in range(30) for project in PROJECTS
 ]
 ADMINS = ["owner@e2e.example.com"] + [
-    f"owner-{n}-{project}@e2e.example.com" for n in range(40) for project in PROJECTS
+    f"owner-{n}-{project}@e2e.example.com" for n in range(41) for project in PROJECTS
 ]
 NOT_ENROLLED = [f"enrol-{project}@e2e.example.com" for project in PROJECTS]
 

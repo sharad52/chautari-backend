@@ -12,7 +12,8 @@ The frontend talks to its own mock until `API_MODE=http`. This page says what ha
 
 1. **A production build fails.** `src/server/api/http/client.ts` sends every request with `cache: 'no-store'`. Pages that are built in advance (`/packages/[slug]`, `/destinations/[slug]`, `/guides/[slug]`) must not do that: `next build` stops with "Backend 503 server". Leave `cache` out for paths that start with `/public/`.
 2. **Unknown addresses answer 200 or 500 instead of 404.** The same file reads the visitor's request headers for every call, also inside those pages ("Page changed from static to dynamic at runtime"). Do not read them for `/public/` paths.
-3. **The FAQ order page does not load its list.** `src/server/admin/faqs.ts` asks for 500 items; a page has 100 at most.
+3. **No photo loads.** Photos come from the bucket, which is another host. In `next.config.ts` add it to `images.remotePatterns`; in `src/proxy.ts` add it to `imgSources`. For a bucket on localhost, in development only, also `images.dangerouslyAllowLocalIP: true`; never in production. The run passes the address as `MEDIA_URL`; the frontend needs a setting like it.
+4. **The FAQ order page does not load its list.** `src/server/admin/faqs.ts` asks for 500 items; a page has 100 at most.
 
 ## Should be fixed in the frontend
 
@@ -24,7 +25,7 @@ The frontend talks to its own mock until `API_MODE=http`. This page says what ha
 
 ## Waiting for a decision
 
-- **The contract document:** eight corrections, listed under "Proposed contract changes" in `docs/superpowers/plans/2026-12-27-contract-and-e2e.md`. No code changes on either side.
+- **The contract document:** nine corrections, listed under "Proposed contract changes" in `docs/superpowers/plans/2026-12-27-contract-and-e2e.md`. No code changes on either side.
 - **Site settings:** section 7 of the frontend's security requirements wants a re-auth before contact details change. The contract and the finished page do not have it, so the backend does not ask: the page would only show an error. To add it, the settings page needs the re-auth dialog first.
 - **Ending other sessions:** the same section wants a re-auth there too. Decided: not needed, because it only takes access away.
 
@@ -38,6 +39,7 @@ The frontend talks to its own mock until `API_MODE=http`. This page says what ha
 | `CSRF_SECRET` | | its own secret |
 | `NEXT_PUBLIC_SITE_URL` | `FRONTEND_URL` | the public address of the site |
 | `PAYMENT_CHECKOUT_HOSTS` | `PAYMENT_CHECKOUT_HOSTS` | the payment provider's host (`checkout.localhost` in development) |
+| a new one, see point 3 above | `S3_PUBLIC_URL` | the public address of the photos |
 | the `MOCK_*` variables, `ALLOW_MOCK_API` | | not set |
 
 The backend's other settings are in `.env.example`; `uv run chautari check-config` lists what is missing without showing a value.
@@ -45,7 +47,7 @@ The backend's other settings are in `.env.example`; `uv run chautari check-confi
 ## Steps
 
 1. Set the variables of both sides. `uv run chautari check-config` must have no complaint.
-2. Backend: `uv run alembic upgrade head`, `uv run chautari storage:setup`, then start the API and the worker. `/health/ready` must answer 200.
+2. Backend: `uv run alembic upgrade head`, `uv run chautari storage:setup`, then once `uv run chautari site:init`: it creates the settings, regions and homepage, which the admin panel can change but not create. Its contact details and videos are placeholders to replace. Then start the API and the worker. `/health/ready` must answer 200.
 3. Create the first superadmin: `uv run chautari admin:create --email ... --name ...`. It asks for the password.
 4. Build the frontend while the API runs: it reads the published pages.
 5. Sign in at `/admin/login`, set up the authenticator, and keep the ten recovery codes somewhere safe.
@@ -57,7 +59,8 @@ The backend's other settings are in `.env.example`; `uv run chautari check-confi
 | --- | --- |
 | Tokens never reach the browser | `tests/e2e/switch-over.spec.ts`: answers, pages, storage; the cookies are HttpOnly and Secure |
 | A visitor's token on an admin endpoint gives 403 | the same file, and `test_visitor_token_is_403_and_no_token_401_on_every_admin_route` for every route |
-| Another visitor's booking gives 404 | the same file, and the booking tests |
+| Another visitor's booking gives 404 | the same file, in the page and at the API, and the booking tests |
+| Photos load | the same file |
 | A forged payment return changes nothing | the frontend's `payment.spec.ts`, run by `make e2e` |
 | Re-auth before the listed actions | SA-08 and SA-09 in `docs/api/backend-security-requirements.md`; the two exceptions are above |
 

@@ -10,6 +10,7 @@ from sqlalchemy import func, select, text
 from app.core.logging import configure_logging
 from app.core.mail import EmailMessage
 from app.modules.visitors.models import Visitor
+from tests.contract import expecting_a_failure
 from tests.integration.conftest import Api
 
 PASSWORD = "correct horse battery staple"
@@ -279,7 +280,8 @@ async def test_a_failing_statement_logs_no_personal_data(
             text("ALTER TABLE visitors ADD CONSTRAINT always_fails CHECK (full_name IS NULL)")
         )
     try:
-        response = await api.client.post(SIGNUP, json=signup_body())
+        with expecting_a_failure(api.client):
+            response = await api.client.post(SIGNUP, json=signup_body())
     finally:
         async with api.db.engine.begin() as conn:
             await conn.execute(text("ALTER TABLE visitors DROP CONSTRAINT always_fails"))

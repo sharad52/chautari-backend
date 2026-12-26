@@ -6679,8 +6679,6 @@
         "additionalProperties": false,
         "properties": {
           "refreshToken": {
-            "maxLength": 512,
-            "minLength": 32,
             "title": "Refreshtoken",
             "type": "string"
           }

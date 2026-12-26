@@ -24,7 +24,7 @@ from pathlib import Path
 
 import httpx
 from cryptography.fernet import Fernet
-from sqlalchemy import func, select
+from sqlalchemy import func, make_url, select
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 from testcontainers.core.container import DockerContainer
@@ -42,6 +42,13 @@ MAILPIT_IMAGE = "axllent/mailpit:v1.35.1"
 # Private or large, and not needed to build.
 LEAVE_OUT = shutil.ignore_patterns(
     "node_modules", ".git", ".env*", ".next", "test-results", "playwright-report", "cache"
+)
+SECRETS = (
+    "FRONTEND_SERVICE_TOKEN",
+    "SESSION_TOKEN_KEY",
+    "MFA_ENCRYPTION_KEY",
+    "PAYMENT_WEBHOOK_SECRET",
+    "S3_SECRET_ACCESS_KEY",
 )
 Env = dict[str, str]
 
@@ -184,23 +191,25 @@ def run(command: list[str], env: Env, cwd: Path, log: Path) -> None:
         raise RuntimeError(msg)
 
 
-def leaks(logs: Path, env: Env) -> list[str]:
-    """The names of the logs that hold a secret or a password."""
-    secret = [
-        env[name]
-        for name in (
-            "FRONTEND_SERVICE_TOKEN",
-            "SESSION_TOKEN_KEY",
-            "MFA_ENCRYPTION_KEY",
-            "PAYMENT_WEBHOOK_SECRET",
-            "S3_SECRET_ACCESS_KEY",
-            "DATABASE_URL",
-        )
-    ] + [accounts.VISITOR_PASSWORD, accounts.ADMIN_PASSWORD, accounts.ADMIN_SECRET]
-    return [path.name for path in logs.glob("*.log") if any(x in path.read_text() for x in secret)]
+TOKEN = re.compile(r"hst_[a-z]{2}_[\w-]{10,}")  # of sessions, sign-ins, verification, resets
+
+
+def leaks(logs: Path, secret: list[str]) -> list[str]:
+    """The names of the logs that hold a secret, a password or a token."""
+    texts = {path.name: path.read_text() for path in logs.glob("*.log")}
+    return [
+        name for name, text in texts.items() if TOKEN.search(text) or any(x in text for x in secret)
+    ]
+
+
+def stop(number: int, _frame: object) -> None:
+    """A closed terminal must stop the servers too, as Ctrl+C does."""
+    raise SystemExit(128 + number)
 
 
 def main() -> int:
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGHUP, stop)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--part", help="1/2 or 2/2: one half of the tests")
     parser.add_argument("--logs", type=Path, help="keep the logs here")
@@ -245,6 +254,7 @@ def main() -> int:
             "CSRF_SECRET": secrets.token_urlsafe(40),
             "PAYMENT_CHECKOUT_HOSTS": "checkout.localhost",
             "NEXT_PUBLIC_SITE_URL": site,
+            "MEDIA_URL": settings["S3_PUBLIC_URL"],  # read by a fix in adapt.py
             "NEXT_TELEMETRY_DISABLED": "1",
         }
         run(["npx", "next", "build"], web_env, web, logs / "build.log")
@@ -267,7 +277,13 @@ def main() -> int:
             },
             check=False,
         )
-        found = leaks(logs, settings)
+        password = make_url(settings["DATABASE_URL"]).password
+        found = leaks(
+            logs,
+            [settings[name] for name in SECRETS]
+            + [str(password), web_env["CSRF_SECRET"]]
+            + [accounts.VISITOR_PASSWORD, accounts.ADMIN_PASSWORD, accounts.ADMIN_SECRET],
+        )
         say(f"secrets in the logs: {', '.join(found) or 'none'}")
         return 1 if tests.returncode or found else 0
 

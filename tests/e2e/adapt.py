@@ -139,6 +139,20 @@ FAULTS = [
         "spec.ctx ?? (spec.path.startsWith('/public/') "
         "? undefined : await options.defaultContext?.().catch(() => undefined))",
     ),
+    # Photos come from the bucket, another host: the image optimiser and the page's content
+    # policy must both allow it. Only on localhost does it need the last option.
+    (
+        "next.config.ts",
+        "  images: {\n",
+        "  images: {\n"
+        "    remotePatterns: [new URL(`${process.env.MEDIA_URL}/**`)],\n"
+        "    dangerouslyAllowLocalIP: true,\n",
+    ),
+    (
+        "src/proxy.ts",
+        "[imageSource(env.mapTileUrl)]",
+        "[imageSource(env.mapTileUrl), imageSource(process.env.MEDIA_URL ?? '')]",
+    ),
     # Lists have pages of 100 at most (decided for the content group).
     ("src/server/admin/faqs.ts", "      pageSize: 500,\n", "      pageSize: 100,\n"),
 ]

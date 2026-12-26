@@ -66,7 +66,7 @@ test('no token reaches the browser, and a visitor token opens no admin door', as
 test('no admin token reaches the browser', async ({ page }, info) => {
   await page.setExtraHTTPHeaders({ 'x-forwarded-for': randomIp() });
   const check = await watch(page);
-  await signInAsAdmin(page, ownerFor(38, info));
+  await signInAsAdmin(page, ownerFor(40, info));
   await page.goto('/admin/security');
   await page.goto('/admin/bookings');
   await check();
@@ -88,9 +88,26 @@ test("another visitor's booking does not exist", async ({ browser }, info) => {
   const other = await (await browser.newContext()).newPage();
   await other.setExtraHTTPHeaders({ 'x-forwarded-for': randomIp() });
   await signInAsVisitor(other, visitorFor(29, info));
-  const theirs = await other.goto(`/account/bookings/${number}`);
-  const unknown = await other.goto('/account/bookings/HST-ZZZZZZ');
-  expect(theirs!.status()).toBe(unknown!.status());
   await other.goto(`/account/bookings/${number}`);
   await expect(other.getByText(number)).toHaveCount(0);
+  const mine = (await page.context().cookies()).find((c) => c.value.startsWith('hst_va_'))!;
+  const theirs = (await other.context().cookies()).find((c) => c.value.startsWith('hst_va_'))!;
+  const status = async (token: string) => {
+    const headers = { 'X-BFF-Key': process.env.E2E_KEY!, Authorization: `Bearer ${token}` };
+    return (await fetch(`${api}/bookings/${number}`, { headers })).status;
+  };
+  expect([await status(mine.value), await status(theirs.value)]).toEqual([200, 404]);
+});
+
+test('photos from the bucket load', async ({ page }) => {
+  for (const path of ['/', '/destinations', '/destinations/langtang-valley']) {
+    await page.goto(path);
+    const photos = main(page).locator('img[src*="chautari-media"], img[src*="_next/image"]');
+    expect(await photos.count(), path).toBeGreaterThan(0);
+    const photo = photos.first();
+    await photo.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth), { message: path })
+      .toBeGreaterThan(0);
+  }
 });
