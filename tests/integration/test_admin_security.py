@@ -3,6 +3,7 @@ recovery codes (F§13, SS-09, SS-10, SS-12, SA-06)."""
 
 import asyncio
 import re
+import time
 from typing import Any
 
 import httpx
@@ -92,7 +93,11 @@ async def test_wrong_passwords_are_limited_per_account(
     limited = await change(api, enrolled_admin.access_token, **{"X-Client-IP": "198.51.100.9"})
     assert refused(limited) == (429, "rate_limited")
     assert limited.json()["retryAfter"] >= 1
-    await asyncio.sleep(limited.json()["retryAfter"])  # Redis has a clock of its own
+    # Redis times the wait with the wall clock, which can step back (it does under WSL):
+    # a plain sleep may then end too early.
+    over = time.time() + limited.json()["retryAfter"]
+    while (left := over - time.time()) >= 0:  # noqa: ASYNC110
+        await asyncio.sleep(left + 0.01)
     assert (await change(api, enrolled_admin.access_token)).status_code == 204
     again = await change(api, enrolled_admin.access_token, "not the right one")
     assert again.status_code == 422  # the count started again
