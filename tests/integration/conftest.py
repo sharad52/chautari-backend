@@ -15,6 +15,7 @@ from uuid import UUID
 import httpx
 import pytest
 from alembic import command
+from fastapi import FastAPI
 from redis.asyncio import Redis
 from sqlalchemy import Engine, event, exists, select, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -235,9 +236,20 @@ class Api:
             )
 
 
+@pytest.fixture(scope="session")
+def shared_app(migrated: Settings) -> FastAPI:
+    """Building the app takes longer than most tests. It holds no state of its own: the
+    `api` fixture gives it new services and starts and stops it for every test."""
+    return create_app(migrated)
+
+
 @pytest.fixture
 async def api(
-    db: Database, redis_client: Redis, migrated: Settings, mailer: RecordingMailer
+    db: Database,
+    redis_client: Redis,
+    migrated: Settings,
+    mailer: RecordingMailer,
+    shared_app: FastAPI,
 ) -> AsyncIterator[Api]:
     """A fresh database and Redis, a hand-moved clock, and the BFF key on every call."""
     clock = FakeClock()
@@ -250,7 +262,8 @@ async def api(
         ),
         breach_checker=breach,
     )
-    async with running_client(create_app(migrated, services=services)) as client:
+    shared_app.state.services = services
+    async with running_client(shared_app) as client:
         client.headers.update(bff_headers(migrated))
         deps = OutboxDeps(mailer=mailer, settings=migrated, clock=clock)
         yield Api(client, clock, breach, migrated, db, mailer, deps, services)

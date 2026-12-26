@@ -94,25 +94,24 @@ async def test_unknown_id_is_404_and_malformed_id_is_422(
     assert (malformed.status_code, malformed.json()["code"]) == (422, "validation")
 
 
-@pytest.mark.parametrize(
-    "params",
-    [
-        {"actorType": "visitor"},
-        {"outcome": "failure"},
-        {"entityType": "booking"},
-        {"action": "booking."},
-        {"from_": "2027-03-01T07:00:00Z"},
-        {"from_": "2027-03-01T12:45:00+05:45"},
-        {"q": "BOOKING.canc"},
-        {"q": "booking"},
-        {"q": "hst-abc234"},
-        {"q": "visitor"},
-        {"q": "REQ-9"},
-        {"actorType": "visitor", "outcome": "failure"},
-    ],
-    ids=str,
-)
-async def test_each_filter(api: Api, enrolled_admin: EnrolledAdmin, params: dict[str, str]) -> None:
+# Each finds the cancelled booking and not the updated page.
+MATCHING: list[dict[str, str]] = [
+    {"actorType": "visitor"},
+    {"outcome": "failure"},
+    {"entityType": "booking"},
+    {"action": "booking."},
+    {"from_": "2027-03-01T07:00:00Z"},
+    {"from_": "2027-03-01T12:45:00+05:45"},
+    {"q": "BOOKING.canc"},
+    {"q": "booking"},
+    {"q": "hst-abc234"},
+    {"q": "visitor"},
+    {"q": "REQ-9"},
+    {"actorType": "visitor", "outcome": "failure"},
+]
+
+
+async def test_each_filter(api: Api, enrolled_admin: EnrolledAdmin) -> None:
     await record(api, "page.update", actor=MAYA, entity=("page", PAGE_ID))
     api.clock.advance(hours=2)
     await record(
@@ -124,7 +123,8 @@ async def test_each_filter(api: Api, enrolled_admin: EnrolledAdmin, params: dict
         meta=RequestMeta("203.0.113.9", None, "req-9"),
     )
     api.clock.advance(hours=-2)  # the fixture's access token is short-lived
-    assert await actions(api, enrolled_admin, **params) == ["booking.cancel"]
+    found = {str(params): await actions(api, enrolled_admin, **params) for params in MATCHING}
+    assert found == {str(params): ["booking.cancel"] for params in MATCHING}
 
 
 async def test_filters_are_combined(api: Api, enrolled_admin: EnrolledAdmin) -> None:
@@ -194,33 +194,30 @@ async def test_page_past_the_end_is_empty_with_the_total(
     assert (nothing["total"], nothing["totalPages"]) == (0, 0)
 
 
-@pytest.mark.parametrize(
-    "params",
-    [
-        {"pageSize": 101},
-        {"pageSize": 0},
-        {"page": 0},
-        {"page": "x"},
-        {"sort": "at"},
-        {"actorType": "root"},
-        {"outcome": "maybe"},
-        {"q": ""},
-        {"q": "x" * 101},
-        {"q": "a\x00b"},
-        {"action": "x" * 61},
-        {"entityType": "x" * 41},
-        {"from_": "2027-03-01T00:00:00"},
-        {"to": "yesterday"},
-        {"outcom": "failure"},
-    ],
-    ids=str,
-)
-async def test_bad_parameters_are_422(
-    api: Api, enrolled_admin: EnrolledAdmin, params: dict[str, Any]
-) -> None:
-    response = await get(api, enrolled_admin, **params)
-    assert (response.status_code, response.json()["code"]) == (422, "validation")
-    assert response.json()["fields"][0]["path"] == next(iter(params)).rstrip("_")
+BAD_PARAMETERS: list[dict[str, Any]] = [
+    {"pageSize": 101},
+    {"pageSize": 0},
+    {"page": 0},
+    {"page": "x"},
+    {"sort": "at"},
+    {"actorType": "root"},
+    {"outcome": "maybe"},
+    {"q": ""},
+    {"q": "x" * 101},
+    {"q": "a\x00b"},
+    {"action": "x" * 61},
+    {"entityType": "x" * 41},
+    {"from_": "2027-03-01T00:00:00"},
+    {"to": "yesterday"},
+    {"outcom": "failure"},
+]
+
+
+async def test_bad_parameters_are_422(api: Api, enrolled_admin: EnrolledAdmin) -> None:
+    for params in BAD_PARAMETERS:
+        response = await get(api, enrolled_admin, **params)
+        assert (response.status_code, response.json()["code"]) == (422, "validation"), params
+        assert response.json()["fields"][0]["path"] == next(iter(params)).rstrip("_"), params
 
 
 async def test_the_sort_the_contract_allows_is_accepted(
