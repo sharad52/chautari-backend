@@ -1,0 +1,153 @@
+"""The starting content: `seed/content.json` and its photos, as the frontend exports them.
+
+`chautari seed` loads all of it, for development. `chautari site:init` loads only the
+settings, regions and homepage, which the admin panel can change but not create.
+"""
+
+import asyncio
+import json
+from collections.abc import Iterable
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.dates import nepal_date
+from app.core.errors import ConflictError
+from app.core.schemas import RequestModel
+from app.core.services import Services
+from app.modules.audit.service import SYSTEM, AuditService, Change
+from app.modules.catalog.departures import DepartureService
+from app.modules.catalog.models import Departure
+from app.modules.catalog.schemas import DestinationIn, GuideIn, PackageIn, RouteIn
+from app.modules.catalog.service import (
+    DestinationService,
+    GuideService,
+    PackageService,
+    RouteService,
+)
+from app.modules.media.service import MediaUses
+from app.modules.site.schemas import HomepageStart, SiteSettingsFields
+from app.modules.site.service import SiteService
+
+
+def _body[Body: RequestModel](schema: type[Body], record: dict[str, Any]) -> Body:
+    """The part of an exported record that a form would send, checked as a form is."""
+    names = {field.alias or name for name, field in schema.model_fields.items()}
+    return schema.model_validate({key: record[key] for key in names & record.keys()})
+
+
+class SeedService:
+    """Each public method is one transaction: all of it is loaded, or nothing."""
+
+    def __init__(self, session: AsyncSession, services: Services, folder: Path) -> None:
+        self.session = session
+        self.folder = folder
+        self.clock = services.clock
+        self.audit = AuditService(session, services.clock)
+        self.media = MediaUses(session, services.storage)
+        self.site = SiteService(session, services)
+        self.destinations = DestinationService(session, services)
+        self.routes = RouteService(session, services)
+        self.guides = GuideService(session, services)
+        self.packages = PackageService(session, services)
+        self.departures = DepartureService(session, services)
+
+    async def load(self) -> dict[str, int]:
+        """How many of each were loaded; empty when it was all there. What was loaded
+        before is never touched again: by now it may be the owner's."""
+        content = await self._content()
+        site = not await self.site.is_set_up()
+        catalogue = not await self.destinations.exists_any(
+            {UUID(item["id"]) for item in content["destinations"]}
+        )
+        if not site and not catalogue:
+            return {}
+        content, photos = await self._with_photos(content, content["media"])
+        if site:
+            await self._load_site(content)
+        counts = {"media": photos}
+        if catalogue:
+            counts |= await self._load_catalogue(content)
+        changes = [Change(name, None, count) for name, count in counts.items()]
+        await self.audit.record(SYSTEM, "content.seed", "success", meta=None, changes=changes)
+        await self.session.commit()
+        return counts
+
+    async def start_site(self) -> None:
+        content = await self._content()
+        if await self.site.is_set_up():
+            raise ConflictError("The site is already set up.")
+        used = json.dumps([content["siteSettings"], content["homepage"]])
+        content, _ = await self._with_photos(
+            content, (item for item in content["media"] if item["id"] in used)
+        )
+        await self._load_site(content)
+        await self.audit.record(SYSTEM, "site.init", "success", meta=None)
+        await self.session.commit()
+
+    async def _content(self) -> dict[str, Any]:
+        """The file's content, read once it is this run's turn to change anything."""
+        text = await asyncio.to_thread((self.folder / "content.json").read_text, "utf-8")
+        await self.destinations.repo.take_turn()
+        content: dict[str, Any] = json.loads(text)
+        return content
+
+    async def _with_photos(
+        self, content: dict[str, Any], records: Iterable[dict[str, Any]]
+    ) -> tuple[dict[str, Any], int]:
+        """Store the photos. One that is in the library already keeps its id there, and the
+        content is changed to name that one."""
+        text, added = json.dumps(content), 0
+        for record in records:
+            photo = self.folder / "photos" / Path(record["file"]).name
+            media_id, new = await self.media.load(
+                UUID(record["id"]),
+                await asyncio.to_thread(photo.read_bytes),
+                filename=record["filename"],
+                default_alt=record["defaultAlt"],
+                now=self.clock.now(),
+            )
+            text = text.replace(record["id"], str(media_id))
+            added += new
+        changed: dict[str, Any] = json.loads(text)
+        return changed, added
+
+    async def _load_site(self, content: dict[str, Any]) -> None:
+        await self.site.initialise(
+            _body(SiteSettingsFields, content["siteSettings"]),
+            [_body(HomepageStart, section) for section in content["homepage"]],
+        )
+
+    async def _load_catalogue(self, content: dict[str, Any]) -> dict[str, int]:
+        # A destination names its route and the route its destination, so the
+        # destinations are saved twice: first without the route.
+        for item in content["destinations"]:
+            body = _body(DestinationIn, item | {"referenceRouteId": None})
+            await self.destinations.load(UUID(item["id"]), body)
+        for item in content["routes"]:
+            await self.routes.load(UUID(item["id"]), _body(RouteIn, item))
+        for item in content["destinations"]:
+            await self.destinations.load(UUID(item["id"]), _body(DestinationIn, item))
+        for item in content["guides"]:
+            await self.guides.load(UUID(item["id"]), _body(GuideIn, item))
+        for item in content["packages"]:
+            await self.packages.load(UUID(item["id"]), _body(PackageIn, item))
+        today = nepal_date(self.clock.now())
+        for item in content["departures"]:
+            await self.departures.load(
+                Departure(
+                    id=UUID(item["id"]),
+                    package_id=UUID(item["packageId"]),
+                    start_date=today + timedelta(days=item["startOffsetDays"]),
+                    seats_total=item["seatsTotal"],
+                    seats_held=item["seatsHeld"],
+                    seats_booked=item["seatsBooked"],
+                    status=item["status"],
+                    version=1,
+                )
+            )
+        names = ("routes", "destinations", "guides", "packages", "departures")
+        return {name: len(content[name]) for name in names}

@@ -31,10 +31,22 @@ def test_seed_refuses_outside_development(env: pytest.MonkeyPatch) -> None:
     assert "Refusing to seed with APP_ENV=production" in result.output
 
 
-def test_seed_runs_in_development(env: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("command", ["seed", "site:init"])
+def test_loading_content_explains_a_database_it_cannot_reach(
+    env: pytest.MonkeyPatch, command: str
+) -> None:
     env.setenv("APP_ENV", "development")
-    result = runner.invoke(cli, ["seed"])
-    assert result.exit_code == 0
+    folder = Path(__file__).parents[2] / "seed"
+    result = runner.invoke(cli, [command, "--from", str(folder)])
+    assert result.exit_code == 1
+    assert "The database did not answer" in result.output
+    assert "unused" not in result.output  # its password
+
+
+def test_loading_content_explains_a_missing_folder(env: pytest.MonkeyPatch) -> None:
+    result = runner.invoke(cli, ["site:init"])
+    assert result.exit_code == 1
+    assert "content.json" in result.output
 
 
 def test_check_config_hides_secrets(env: pytest.MonkeyPatch) -> None:

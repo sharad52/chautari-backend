@@ -76,7 +76,7 @@ make install                # uv sync and the git hooks
 make up                     # PostgreSQL, Redis, Mailpit; waits until healthy
 make storage                # creates the bucket in your MinIO (port 9000)
 make migrate
-make seed                   # demo content, development only (nothing to load yet)
+make seed                   # the frontend's test content, development only
 make dev                    # API with reload
 make worker                 # in a second terminal
 ```
@@ -136,9 +136,18 @@ An account accepts 30 authenticator codes per hour. If someone who knows the pas
 
 Integration tests run on real services. They use `TEST_DATABASE_URL`, or `DATABASE_URL` when it names a test database, from the environment or `.env`; otherwise they start containers with Testcontainers (Docker must be running), as CI does. They empty the database, so its name must contain the word `test`: any other database set in the environment or in `TEST_DATABASE_URL` is refused. On your Redis server they use databases 14 and 15. `make check` runs them as two halves at once; the second half uses its own schema, `chautari_second_half`, and removes it afterwards.
 
-Other `chautari` commands: `api`, `worker`, `check-config`, `seed`, `openapi` (`uv run chautari --help`).
+Other `chautari` commands: `api`, `worker`, `check-config`, `openapi` (`uv run chautari --help`).
 
 The pre-commit hooks (installed by `make install`) run Ruff, mypy, `uv lock` checks, file hygiene checks and gitleaks on every commit. CI (`.github/workflows/ci.yml`) runs lint, type check, tests against real PostgreSQL and Redis, pip-audit, gitleaks over the full history, and an image build that checks the image runs as a non-root user.
+
+### Starting content
+
+`seed/` holds a copy of the frontend's test content (`docs/handoff/seed/content.json`) and its photos.
+
+- `make seed` loads all of it into the database and the bucket: settings, regions, homepage, 6 destinations with their routes, 6 guides, 12 packages and 72 departures, whose dates count from today. Running it again changes nothing, also after edits in the admin panel. It runs only with `APP_ENV=development`.
+- `chautari site:init` loads only the settings, regions, homepage and hero photo. Run it once on a new server: the admin panel can change these but not create them, and `/public/site-settings` answers 404 until then. The contact details and videos in it are placeholders to replace in the admin panel.
+
+Both need the bucket (`make storage`).
 
 ## API conventions
 

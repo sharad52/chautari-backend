@@ -109,6 +109,7 @@ async def start_site(api: Api) -> str:
             SiteSettingsFields.model_validate(settings_body()),
             [HomepageStart.model_validate(section) for section in sections(image)],
         )
+        await session.commit()
     return image
 
 

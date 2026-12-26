@@ -254,6 +254,19 @@ class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
         await self.session.commit()
         return after
 
+    async def load(self, item_id: UUID, body: RequestModel) -> None:
+        """Save an item of the starting content (app/seed.py), published and with its own
+        id, in the caller's transaction. The caller takes the turn, loads what the item
+        points at, and writes the audit entry. Loading an item again replaces its fields."""
+        now = self.clock.now()
+        item = await self.repo.by_id(item_id) or self.model(
+            **new_content(now, None) | {"id": item_id, "status": "published", "published_at": now}
+        )
+        await self._apply(item, {name: getattr(body, name) for name in type(body).model_fields})
+
+    async def exists_any(self, ids: Collection[UUID]) -> bool:
+        return await self.repo.exists(self.model.id.in_(ids))
+
     async def update(self, editor: Editor, item_id: UUID, body: RequestModel) -> Out:
         """Only the fields that were sent. A published item changes for visitors at once."""
         await self.repo.take_turn()

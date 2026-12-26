@@ -7,6 +7,7 @@ import re
 import secrets
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping
+from datetime import datetime
 from http import HTTPStatus
 from typing import Any
 from uuid import UUID
@@ -67,6 +68,35 @@ def _shown_name(filename: str) -> str:
     return re.sub(r"[^\w.-]+", "-", name, flags=re.ASCII)[:120] or "image"
 
 
+def _new_key(image: ProcessedImage) -> str:
+    return f"{PUBLIC_PREFIX}{secrets.token_hex(16)}.{image.extension}"
+
+
+def _row(image: ProcessedImage, key: str, sha256: str, **values: Any) -> dict[str, Any]:
+    return values | {
+        "storage_key": key,
+        "upload_sha256": sha256,
+        "mime_type": image.mime_type,
+        "bytes": len(image.data),
+        "width": image.width,
+        "height": image.height,
+        "blur_data_url": image.blur_data_url,
+        "version": 1,
+    }
+
+
+async def _processed(data: bytes) -> ProcessedImage:
+    try:
+        async with _AT_ONCE:
+            image = await asyncio.to_thread(process, data)
+    except BadImageError as error:
+        raise _bad_file(str(error)) from None
+    if len(image.data) > MAX_FILE_BYTES:
+        msg = "This image is too large in its format. Save it as JPEG or WebP and try again."
+        raise _bad_file(msg, "too_large")
+    return image
+
+
 def image_ids(refs: Iterable[Mapping[str, Any] | None]) -> set[UUID]:
     """The images that stored `{mediaId, alt}` fields name."""
     return {UUID(ref["mediaId"]) for ref in refs if ref}
@@ -102,6 +132,24 @@ class MediaUses:
         if missing:
             raise ValidationFailedError(fields=missing)
         await self.repo.replace_uses(entity_type, entity_id, title, found)
+
+    async def load(
+        self, media_id: UUID, data: bytes, *, filename: str, default_alt: str, now: datetime
+    ) -> tuple[UUID, bool]:
+        """Store a photo of the starting content (app/seed.py). The id it has in the
+        library, which is another one if the same file was there, and whether it is new."""
+        sha256 = hashlib.sha256(data).hexdigest()
+        existing = await self.repo.by_upload(sha256)
+        if existing is not None:
+            return existing.id, False
+        image = await _processed(data)
+        key = _new_key(image)
+        await self.storage.put(key, image.data, image.mime_type)
+        values = {"id": media_id, "filename": filename, "default_alt": default_alt}
+        media = await self.repo.insert_if_new(_row(image, key, sha256, created_at=now, **values))
+        if media is None:  # uploaded in the admin panel at this very moment
+            raise ConflictError
+        return media.id, True
 
     async def public_images(self, ids: Collection[UUID]) -> dict[UUID, PublicImageOut]:
         """The images as visitors see them, with their default text."""
@@ -188,26 +236,21 @@ class MediaService:
         if existing is not None:
             return (await self._out([existing]))[0]
         await self.session.commit()  # hold no database connection during the slow part
-        image = await self._processed(data)
-        key = f"{PUBLIC_PREFIX}{secrets.token_hex(16)}.{image.extension}"
+        image = await _processed(data)
+        key = _new_key(image)
         await self.storage.put(key, image.data, image.mime_type)
         try:
             media = await self.repo.insert_if_new(
-                {
-                    "id": new_id(),
-                    "storage_key": key,
-                    "upload_sha256": sha256,
-                    "filename": _shown_name(filename),
-                    "mime_type": image.mime_type,
-                    "bytes": len(image.data),
-                    "width": image.width,
-                    "height": image.height,
-                    "blur_data_url": image.blur_data_url,
-                    "default_alt": default_alt,
-                    "created_at": self.clock.now(),
-                    "created_by": admin.id,
-                    "version": 1,
-                }
+                _row(
+                    image,
+                    key,
+                    sha256,
+                    id=new_id(),
+                    filename=_shown_name(filename),
+                    default_alt=default_alt,
+                    created_at=self.clock.now(),
+                    created_by=admin.id,
+                )
             )
             if media is not None:
                 await self._record(admin, "media.upload", media.id, meta)
@@ -225,17 +268,6 @@ class MediaService:
             if media is None:
                 raise ConflictError
         return (await self._out([media]))[0]
-
-    async def _processed(self, data: bytes) -> ProcessedImage:
-        try:
-            async with _AT_ONCE:
-                image = await asyncio.to_thread(process, data)
-        except BadImageError as error:
-            raise _bad_file(str(error)) from None
-        if len(image.data) > MAX_FILE_BYTES:
-            msg = "This image is too large in its format. Save it as JPEG or WebP and try again."
-            raise _bad_file(msg, "too_large")
-        return image
 
     async def _discard(self, key: str) -> None:
         """Best effort: a file without a record costs a little space and harms nothing."""

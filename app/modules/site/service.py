@@ -139,13 +139,17 @@ class SiteService:
         await self.session.commit()
         return after
 
+    async def is_set_up(self) -> bool:
+        return await self.repo.settings() is not None
+
     async def initialise(
         self,
         body: SiteSettingsFields,
         sections: Sequence[HomepageStart],
     ) -> None:
-        """The first settings and homepage, from the command line only."""
-        if await self.repo.settings() is not None:
+        """The first settings and homepage, from the command line only and in the caller's
+        transaction."""
+        if await self.is_set_up():
             raise ConflictError("The site is already set up.")
         _refuse_repeats(body)
         now = self.clock.now()
@@ -166,7 +170,6 @@ class SiteService:
         await self.repo.add(SiteSettings(id=1, data=data, version=1, updated_at=now), *rows)
         for row in rows:
             await self._save_section_uses(row)
-        await self.session.commit()
 
     async def public_settings(self) -> PublicSiteSettingsOut:
         settings = await self.repo.settings()

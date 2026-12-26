@@ -27,7 +27,7 @@ COPY app ./app
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable
 
-# ---- runtime: Python, the virtual environment and migrations only ----------
+# ---- runtime: Python, the virtual environment, migrations, seed ------------
 FROM ${PYTHON_IMAGE} AS runtime
 
 LABEL org.opencontainers.image.title="chautari-backend" \
@@ -44,6 +44,8 @@ WORKDIR /app
 COPY --from=build --chown=root:root /opt/venv /opt/venv
 COPY --chown=root:root alembic.ini ./
 COPY --chown=root:root migrations ./migrations
+# For `chautari site:init`.
+COPY --chown=root:root seed ./seed
 
 USER 10001:10001
 EXPOSE 8001

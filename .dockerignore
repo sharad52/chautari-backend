@@ -6,5 +6,6 @@
 !alembic.ini
 !app/
 !migrations/
+!seed/
 **/__pycache__
 **/*.py[cod]

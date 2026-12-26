@@ -90,6 +90,10 @@ class DepartureService:
         await self.session.commit()
         return AdminDepartureOut.model_validate(item)
 
+    async def load(self, item: Departure) -> None:
+        """A date of the starting content, which may be past, in the caller's transaction."""
+        await self._save(item)
+
     async def update(
         self, editor: Editor, departure_id: UUID, body: DepartureUpdateIn
     ) -> AdminDepartureOut:
