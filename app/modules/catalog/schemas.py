@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.core.content import AdminMetaOut
+from app.core.dates import DateOnly
 from app.core.fields import (
     DaysRange,
     GroupSize,
@@ -23,7 +24,7 @@ from app.core.fields import (
     unique,
 )
 from app.core.pagination import PageMetaOut
-from app.core.schemas import Email, RequestModel, SparseModel
+from app.core.schemas import Email, RequestModel, ResponseModel, SparseModel
 from app.modules.content.schemas import ContentFilters
 
 Difficulty = Literal["easy", "moderate", "challenging", "strenuous"]
@@ -264,3 +265,30 @@ class PackageFilters(ContentFilters):
     ] = "-updatedAt"
     destination_id: UUID | None = None
     guide_id: UUID | None = None
+
+
+# ---- departures
+
+DepartureStatus = Literal["open", "closed", "cancelled"]
+
+
+class DepartureIn(RequestModel):
+    start_date: DateOnly
+    seats_total: Annotated[int, Field(strict=True, ge=1, le=30)]
+    status: DepartureStatus = "open"
+
+
+class DepartureUpdateIn(DepartureIn):
+    version: Version
+
+
+class AdminDepartureOut(ResponseModel):
+    id: UUID
+    package_id: UUID
+    start_date: date
+    seats_total: int
+    seats_held: int
+    seats_booked: int
+    seats_left: int
+    status: DepartureStatus
+    version: int

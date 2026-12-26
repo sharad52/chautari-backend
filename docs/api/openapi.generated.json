@@ -1,6 +1,67 @@
 {
   "components": {
     "schemas": {
+      "AdminDepartureOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "packageId": {
+            "format": "uuid",
+            "title": "Packageid",
+            "type": "string"
+          },
+          "seatsBooked": {
+            "title": "Seatsbooked",
+            "type": "integer"
+          },
+          "seatsHeld": {
+            "title": "Seatsheld",
+            "type": "integer"
+          },
+          "seatsLeft": {
+            "title": "Seatsleft",
+            "type": "integer"
+          },
+          "seatsTotal": {
+            "title": "Seatstotal",
+            "type": "integer"
+          },
+          "startDate": {
+            "format": "date",
+            "title": "Startdate",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "closed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "packageId",
+          "startDate",
+          "seatsTotal",
+          "seatsHeld",
+          "seatsBooked",
+          "seatsLeft",
+          "status",
+          "version"
+        ],
+        "title": "AdminDepartureOut",
+        "type": "object"
+      },
       "AdminDestinationOut": {
         "properties": {
           "bestSeasons": {
@@ -1670,6 +1731,76 @@
           "description"
         ],
         "title": "DefaultSeoIn",
+        "type": "object"
+      },
+      "DepartureIn": {
+        "additionalProperties": false,
+        "properties": {
+          "seatsTotal": {
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Seatstotal",
+            "type": "integer"
+          },
+          "startDate": {
+            "format": "date",
+            "title": "Startdate",
+            "type": "string"
+          },
+          "status": {
+            "default": "open",
+            "enum": [
+              "open",
+              "closed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startDate",
+          "seatsTotal"
+        ],
+        "title": "DepartureIn",
+        "type": "object"
+      },
+      "DepartureUpdateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "seatsTotal": {
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Seatstotal",
+            "type": "integer"
+          },
+          "startDate": {
+            "format": "date",
+            "title": "Startdate",
+            "type": "string"
+          },
+          "status": {
+            "default": "open",
+            "enum": [
+              "open",
+              "closed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "startDate",
+          "seatsTotal",
+          "version"
+        ],
+        "title": "DepartureUpdateIn",
         "type": "object"
       },
       "DestinationIn": {
@@ -5146,6 +5277,93 @@
         ]
       }
     },
+    "/api/v1/admin/departures/{id}": {
+      "delete": {
+        "operationId": "delete_departure_api_v1_admin_departures__id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Departure",
+        "tags": [
+          "admin content"
+        ]
+      },
+      "patch": {
+        "operationId": "update_departure_api_v1_admin_departures__id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepartureUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDepartureOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Departure",
+        "tags": [
+          "admin content"
+        ]
+      }
+    },
     "/api/v1/admin/destinations": {
       "get": {
         "operationId": "list_destinations_api_v1_admin_destinations_get",
@@ -6718,6 +6936,104 @@
           }
         },
         "summary": "Update Packages",
+        "tags": [
+          "admin content"
+        ]
+      }
+    },
+    "/api/v1/admin/packages/{id}/departures": {
+      "get": {
+        "operationId": "list_departures_api_v1_admin_packages__id__departures_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminDepartureOut"
+                  },
+                  "title": "Response List Departures Api V1 Admin Packages  Id  Departures Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Departures",
+        "tags": [
+          "admin content"
+        ]
+      },
+      "post": {
+        "operationId": "create_departure_api_v1_admin_packages__id__departures_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepartureIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDepartureOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Departure",
         "tags": [
           "admin content"
         ]

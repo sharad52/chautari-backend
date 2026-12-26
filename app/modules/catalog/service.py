@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, and_, exists, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.dates import nepal_date
 from app.core.errors import FieldError
 from app.core.services import Services
 from app.modules.catalog.models import (
@@ -234,12 +235,14 @@ class PackageService(ContentService[Package, AdminPackageOut]):
 
     async def out(self, items: list[Package]) -> list[AdminPackageOut]:
         guides = await self._guides(items)
+        today = nepal_date(self.clock.now())
+        dates = await self.catalog.next_open_dates([item.id for item in items], today)
         return [
             shown(
                 AdminPackageOut,
                 item,
                 guide_ids=guides[item.id],
-                next_departure_date=None,
+                next_departure_date=dates.get(item.id),
                 booking_count=0,
             )
             for item in items

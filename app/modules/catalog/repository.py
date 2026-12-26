@@ -2,13 +2,14 @@
 
 from collections import defaultdict
 from collections.abc import Collection
+from datetime import date
 from typing import NamedTuple
 from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.catalog.models import Package, Route
+from app.modules.catalog.models import Departure, Package, Route
 from app.modules.catalog.prices import Price
 
 
@@ -49,5 +50,41 @@ class CatalogRepository:
             select(Package.destination_id, func.count())
             .where(Package.destination_id.in_(destination_ids))
             .group_by(Package.destination_id)
+        )
+        return {row[0]: row[1] for row in rows}
+
+    # ---- departures
+
+    async def group_maximum(self, package_id: UUID) -> int | None:
+        """None without such a package; otherwise it stays until the transaction ends."""
+        query = select(Package.group_max).where(Package.id == package_id)
+        return await self.session.scalar(query.with_for_update(read=True, key_share=True))
+
+    async def departures(self, package_id: UUID) -> list[Departure]:
+        query = select(Departure).where(Departure.package_id == package_id)
+        return list(await self.session.scalars(query.order_by(Departure.start_date)))
+
+    async def locked_departure(self, departure_id: UUID) -> Departure | None:
+        return await self.session.get(
+            Departure, departure_id, with_for_update=True, populate_existing=True
+        )
+
+    async def save_departure(self, item: Departure) -> None:
+        self.session.add(item)
+        await self.session.flush()
+
+    async def delete_departure(self, item: Departure) -> None:
+        await self.session.delete(item)
+        await self.session.flush()
+
+    async def next_open_dates(self, package_ids: Collection[UUID], today: date) -> dict[UUID, date]:
+        rows = await self.session.execute(
+            select(Departure.package_id, func.min(Departure.start_date))
+            .where(
+                Departure.package_id.in_(package_ids),
+                Departure.status == "open",
+                Departure.start_date > today,
+            )
+            .group_by(Departure.package_id)
         )
         return {row[0]: row[1] for row in rows}

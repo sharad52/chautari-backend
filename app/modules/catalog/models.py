@@ -1,11 +1,13 @@
 """The catalogue tables. Lists and texts that are only ever read whole are JSON, checked by
 the request schemas; what other rows point at or lists filter by has its own column."""
 
+from datetime import date
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     Double,
     ForeignKey,
     ForeignKeyConstraint,
@@ -19,6 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.content import ContentColumns, content_checks
 from app.core.db import Base
+from app.core.ids import new_id
 
 
 class Route(ContentColumns, Base):
@@ -184,3 +187,36 @@ class PackageGuide(Base):
     )
     # 0 is the lead guide.
     position: Mapped[int] = mapped_column(Integer)
+
+
+class Departure(Base):
+    """A date of a package. Bookings change the seat counts under a row lock."""
+
+    __tablename__ = "departures"
+    __table_args__ = (
+        UniqueConstraint("package_id", "start_date"),
+        CheckConstraint("status IN ('open', 'closed', 'cancelled')", name="status_known"),
+        CheckConstraint("version >= 1", name="version_positive"),
+        CheckConstraint("seats_total BETWEEN 1 AND 30", name="seats_in_range"),
+        CheckConstraint(
+            "seats_booked >= 0 AND seats_held >= 0 AND seats_booked + seats_held <= seats_total",
+            name="seats_not_oversold",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=new_id)
+    package_id: Mapped[UUID] = mapped_column(ForeignKey("packages.id", ondelete="CASCADE"))
+    start_date: Mapped[date] = mapped_column(Date)
+    seats_total: Mapped[int] = mapped_column(Integer)
+    seats_held: Mapped[int] = mapped_column(Integer, default=0)
+    seats_booked: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(10))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+
+    @property
+    def seats_taken(self) -> int:
+        return self.seats_booked + self.seats_held
+
+    @property
+    def seats_left(self) -> int:
+        return self.seats_total - self.seats_taken

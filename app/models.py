@@ -14,6 +14,7 @@ from app.modules.admins.models import (
 )
 from app.modules.audit.models import AuditLog
 from app.modules.catalog.models import (
+    Departure,
     Destination,
     Guide,
     GuideDestination,
@@ -38,6 +39,7 @@ __all__ = [
     "AdminSessionToken",
     "AdminUser",
     "AuditLog",
+    "Departure",
     "Destination",
     "Guide",
     "GuideDestination",
