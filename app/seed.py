@@ -1,5 +1,5 @@
 """The starting content: `seed/content.json` and its photos, as the frontend exports them,
-and our own sample bookings in `seed/bookings.json`.
+our own sample bookings in `seed/bookings.json`, and sample drafts in `seed/drafts.json`.
 
 `chautari seed` loads all of it, for development. `chautari site:init` loads only the
 settings, regions and homepage, which the admin panel can change but not create.
@@ -30,6 +30,8 @@ from app.modules.catalog.service import (
     PackageService,
     RouteService,
 )
+from app.modules.editorial.schemas import FaqIn, PageIn, TestimonialIn
+from app.modules.editorial.service import FaqService, PageService, TestimonialService
 from app.modules.media.service import MediaUses
 from app.modules.site.schemas import HomepageStart, SiteSettingsFields
 from app.modules.site.service import SiteService
@@ -56,6 +58,9 @@ class SeedService:
         self.guides = GuideService(session, services)
         self.packages = PackageService(session, services)
         self.departures = DepartureService(session, services)
+        self.faqs = FaqService(session, services)
+        self.pages = PageService(session, services)
+        self.testimonials = TestimonialService(session, services)
         self.samples = SampleService(session, services.clock, services.hasher)
 
     async def load(self) -> dict[str, int]:
@@ -90,6 +95,7 @@ class SeedService:
         if catalogue:
             counts |= await self._load_catalogue(content)
         counts |= await self._load_samples()
+        counts |= await self._load_drafts()
         if not counts:
             return {}
         changes = [Change(name, None, count) for name, count in counts.items()]
@@ -103,6 +109,27 @@ class SeedService:
         except FileNotFoundError:  # an export of the frontend alone has none
             return {}
         return await self.samples.load(Samples.model_validate_json(text))
+
+    async def _load_drafts(self) -> dict[str, int]:
+        """For the content the frontend has no data for. Nothing if any is still there: the
+        owner may have removed the others."""
+        file = self.folder / "drafts.json"
+        try:
+            drafts = json.loads(await asyncio.to_thread(file.read_text, "utf-8"))
+        except FileNotFoundError:
+            return {}
+        kinds = (
+            ("faqs", self.faqs, FaqIn),
+            ("pages", self.pages, PageIn),
+            ("testimonials", self.testimonials, TestimonialIn),
+        )
+        for name, service, _ in kinds:
+            if await service.exists_any({UUID(item["id"]) for item in drafts[name]}):
+                return {}
+        for name, service, schema in kinds:
+            for item in drafts[name]:
+                await service.load(UUID(item["id"]), _body(schema, item), publish=False)
+        return {name: len(drafts[name]) for name, _, _ in kinds}
 
     async def start_site(self) -> None:
         async with self._photos_only_if_saved():

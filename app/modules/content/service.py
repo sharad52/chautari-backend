@@ -259,13 +259,14 @@ class ContentService[Model: ContentColumns, Out: AdminMetaOut](ABC):
         """For `load`: nobody else changes content until the transaction ends."""
         await self.repo.take_turn()
 
-    async def load(self, item_id: UUID, body: RequestModel) -> None:
-        """Save an item of the starting content (app/seed.py), published and with its own
-        id, in the caller's transaction. The caller takes the turn, loads what the item
+    async def load(self, item_id: UUID, body: RequestModel, *, publish: bool = True) -> None:
+        """Save an item of the starting content (app/seed.py), published or a draft, with its
+        own id, in the caller's transaction. The caller takes the turn, loads what the item
         points at, and writes the audit entry. Loading an item again replaces its fields."""
         now = self.clock.now()
+        shown = {"status": "published", "published_at": now} if publish else {}
         item = await self.repo.by_id(item_id) or self.model(
-            **new_content(now, None) | {"id": item_id, "status": "published", "published_at": now}
+            **new_content(now, None) | {"id": item_id} | shown
         )
         await self._apply(item, {name: getattr(body, name) for name in type(body).model_fields})
 

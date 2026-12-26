@@ -1,0 +1,78 @@
+{
+  "faqs": [
+    {
+      "id": "5a3b1e00-0000-4000-8000-000000000001",
+      "question": "Sample: How do I book a trek?",
+      "answer": "Choose a package and a date, then pay online. We confirm every booking ourselves.\n\nThis is sample text. Replace it with your own before you publish it.",
+      "scope": {
+        "type": "general"
+      },
+      "category": "booking",
+      "position": 0
+    },
+    {
+      "id": "5a3b1e00-0000-4000-8000-000000000002",
+      "question": "Sample: Which payment methods do you accept?",
+      "answer": "List the payment methods you accept here.\n\nThis is sample text. Replace it with your own before you publish it.",
+      "scope": {
+        "type": "general"
+      },
+      "category": "payment",
+      "position": 1
+    },
+    {
+      "id": "5a3b1e00-0000-4000-8000-000000000003",
+      "question": "Sample: How fit do I need to be?",
+      "answer": "Describe who each level of difficulty is for.\n\nThis is sample text. Replace it with your own before you publish it.",
+      "scope": {
+        "type": "general"
+      },
+      "category": "trekking",
+      "position": 2
+    },
+    {
+      "id": "5a3b1e00-0000-4000-8000-000000000004",
+      "question": "Sample: What happens if I get altitude sickness?",
+      "answer": "Describe how your guides handle altitude sickness.\n\nThis is sample text. Replace it with your own before you publish it.",
+      "scope": {
+        "type": "general"
+      },
+      "category": "safety",
+      "position": 3
+    }
+  ],
+  "pages": [
+    {
+      "id": "5a3b1e00-0000-4000-8000-000000000011",
+      "slug": "sample-about-us",
+      "title": "Sample: About us",
+      "summary": "Sample page. Replace it with your own.",
+      "body": "Tell visitors who you are and why you guide treks.\n\nThis is sample text. Replace it with your own before you publish it."
+    },
+    {
+      "id": "5a3b1e00-0000-4000-8000-000000000012",
+      "slug": "sample-booking-terms",
+      "title": "Sample: Booking terms",
+      "summary": "Sample page. Replace it with your own.",
+      "body": "Write your booking, payment and cancellation terms here.\n\nThis is sample text. Replace it with your own before you publish it."
+    }
+  ],
+  "testimonials": [
+    {
+      "id": "5a3b1e00-0000-4000-8000-000000000021",
+      "authorName": "Sample Guest One",
+      "authorCountry": "GB",
+      "quote": "This is a sample, not a real review. Replace it with the words of a real guest.",
+      "rating": null,
+      "tripMonth": "2026-04"
+    },
+    {
+      "id": "5a3b1e00-0000-4000-8000-000000000022",
+      "authorName": "Sample Guest Two",
+      "authorCountry": "DE",
+      "quote": "This is a sample, not a real review. Replace it with the words of a real guest.",
+      "rating": null,
+      "tripMonth": "2026-10"
+    }
+  ]
+}

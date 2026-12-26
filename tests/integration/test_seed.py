@@ -44,6 +44,9 @@ TABLES = (
     "quotes",
     "bookings",
     "payments",
+    "faqs",
+    "pages",
+    "testimonials",
 )
 
 
@@ -73,7 +76,7 @@ async def test_every_record_is_loaded(media_api: Api) -> None:
     api = media_api
     counts = await seed(api)
     names = ("media", "routes", "destinations", "guides", "packages", "departures")
-    samples = {"visitors": 2, "bookings": 8}
+    samples = {"visitors": 2, "bookings": 8, "faqs": 4, "pages": 2, "testimonials": 2}
     assert counts == {name: len(CONTENT[name]) for name in names} | samples
     for table in names:
         found = await rows(api.db, f"SELECT id::text, version FROM {table}")  # noqa: S608
@@ -168,7 +171,7 @@ async def test_a_second_run_changes_nothing(media_api: Api) -> None:
 
 async def test_two_runs_at_once_load_it_once(media_api: Api) -> None:
     results = await asyncio.gather(seed(media_api), seed(media_api))
-    assert sorted(len(result) for result in results) == [0, 8]
+    assert sorted(len(result) for result in results) == [0, 11]
     assert len(await rows(media_api.db, "SELECT 1 FROM audit_logs")) == 1
 
 
