@@ -4,7 +4,7 @@ API for Chautari, a Nepal trekking platform: published trekking content, visitor
 
 The web app lives in a separate repository, `chautari-frontend`.
 
-> **Status:** visitor accounts work end to end (`/api/v1/auth/*`): signup, email verification, login, refresh, logout, password reset and change, and the profile. So does superadmin sign-in (`/api/v1/admin/auth/*`): password, authenticator code, recovery codes, sessions and re-authentication, with every step in an append-only audit log that superadmins can read and filter (`/api/v1/admin/audit-logs`) and that keeps entries for one year. The rest of the admin panel, content, bookings, payments and demo content are not built yet.
+> **Status:** visitor accounts work end to end (`/api/v1/auth/*`): signup, email verification, login, refresh, logout, password reset and change, and the profile. So does superadmin sign-in (`/api/v1/admin/auth/*`): password, authenticator code, recovery codes, sessions and re-authentication, with every step in an append-only audit log that superadmins can read and filter (`/api/v1/admin/audit-logs`) and that keeps entries for one year. So does content: superadmins manage destinations, routes, guides, packages with their departures, pages, FAQs, testimonials, images, site settings and the homepage (`/api/v1/admin/*`), and visitors read what is published (`/api/v1/public/*`). Bookings, payments, and the sales pages of the admin panel are not built yet.
 
 ## Stack
 
@@ -46,10 +46,12 @@ Payment provider -- signed webhook ---------------->|----> object storage
 app/
   main.py            API entry point
   cli.py             Management commands
+  seed.py            Loads the starting content
   worker.py          Background job entry point
   core/              Config, database, Redis, errors, logging, request IDs, health checks, IDs
-  modules/           One folder per domain: router, schemas, service, repository, models (`visitors` so far)
+  modules/           One folder per domain: router, schemas, service, repository, models
 migrations/          Alembic migrations
+seed/                The starting content and its photos
 tests/               unit/ and integration/ (integration tests use real PostgreSQL and Redis)
 docs/
   api/               OpenAPI contract and security requirements

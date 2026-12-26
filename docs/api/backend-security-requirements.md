@@ -108,7 +108,7 @@ injected clock (SS-03).
 | SA-06 | Ten recovery codes, format `XXXXX-XXXXX` from `A-Z2-9`, single use, stored hashed, shown once. `POST /admin/auth/mfa/recovery-codes` replaces all ten and needs re-auth. | API `RecoveryCodes`, `MfaVerifyRequest`, A§7 | Partial: codes at enrolment done (tests); replacing all ten is to do (my security) |
 | SA-07 | Enrolment in the browser is allowed only within 24 h of creation by the CLI. After that, `/mfa/enrol` and `/mfa/enrol/confirm` get **403** `forbidden` and the CLI's `reset-mfa` is needed. | API (403 on enrol), A§14 Q2 | **Done** (tests) |
 | SA-08 | Re-auth: `POST /admin/auth/reauth` accepts the password or a TOTP code and sets `reauthUntil` to now + 5 min on that session only. The actions below get **403** `reauth_required` without it. | API `/admin/auth/reauth`, A§9 | **Done** (tests) |
-| SA-09 | Actions that need re-auth: every `DELETE` on content, departures and media; admin cancellation of a confirmed booking; visitor disable and enable; new recovery codes; moving to a new authenticator (F§13). For the admin password change, the current password is the re-auth. | API summaries, A§7 Booking, A§9 | Partial: the check (`RecentReauthDep`) is built and tested; each action adds it with its module |
+| SA-09 | Actions that need re-auth: every `DELETE` on content, departures and media; admin cancellation of a confirmed booking; visitor disable and enable; new recovery codes; moving to a new authenticator (F§13). For the admin password change, the current password is the re-auth. | API summaries, A§7 Booking, A§9 | Partial: done (tests) for every `DELETE` on content, departures and media, for cancelling a departure, and for the authenticator and password; bookings and visitors add it with their modules |
 | SA-10 | Repeated admin login failures trigger an alert email to the admin. Every new-device admin login sends an email. | A§10, A§14 Q5 | **Done** (tests): the alert counts wrong passwords and codes per account over all addresses |
 | SA-11 | Admin login fails closed: if Redis (rate limiting) is unavailable, `/admin/auth/login`, `/mfa/verify` and `/reauth` return **503** `server` rather than skip the limit. | Your backend architecture request | **Done** (test, for login) |
 | SA-12 | The CLI refuses to disable the last active superadmin unless forced. Every CLI action writes the audit log. | Your superadmin request | **Done** (tests) |
@@ -135,29 +135,29 @@ not in the sources; they were decided in §15 D1.
 |---|---|---|---|
 | AC-01 | A visitor reaches only their own bookings and payments. Another visitor's booking number gets **404** `not_found`, the same as an unknown one. | API `GET /bookings/{bookingNumber}`, A§10, CLAUDE.md | To do (booking) |
 | AC-02 | `visitorId`, owner ids, prices, totals, roles and statuses come from the session and the database, never from the request body. | A§7 Booking, CLAUDE.md | Partial: visitor auth done (test); booking and payment are to do |
-| AC-03 | Every request body uses its own request schema, separate from the response schema, and rejects unknown fields with **422** `validation` (`extra_forbidden`). This applies to all bodies, not only the four the contract marks `additionalProperties: false`. | CLAUDE.md, API | Partial: `/auth/*` done (test); the rest is to do with its module |
+| AC-03 | Every request body uses its own request schema, separate from the response schema, and rejects unknown fields with **422** `validation` (`extra_forbidden`). This applies to all bodies, not only the four the contract marks `additionalProperties: false`. | CLAUDE.md, API | Partial: done (tests) for `/auth/*`, `/admin/auth/*` and all content; bookings and payments are to do |
 | AC-04 | Validation errors list `fields` with `path`, `code` and `message`, and never echo the submitted value. | API `FieldError` | **Done** (test) |
-| AC-05 | Public endpoints (`/public/*`) return `published` content only. Draft and archived items get **404**. | API `info.description`, A§7 | To do (public pages) |
-| AC-06 | Public guide responses never contain `licenceNumber` or `contact`; the public response schema does not have those fields. | A§7 Guide | To do (modules) |
+| AC-05 | Public endpoints (`/public/*`) return `published` content only. Draft and archived items get **404**. | API `info.description`, A§7 | **Done** (tests): also inside other items, in counts and in the sitemap. A package is shown only while its destination and route are published too |
+| AC-06 | Public guide responses never contain `licenceNumber` or `contact`; the public response schema does not have those fields. | A§7 Guide | **Done** (test walks every public endpoint) |
 | AC-07 | The admin visitor list returns name, email, country, status, bookings count and dates only. Phone appears only on the detail. | A§7 Visitor, API `AdminVisitorSummary` | To do |
-| AC-08 | Pagination is capped at `pageSize` 100; `q` is 1–100 characters; `sort` accepts only the values listed for that endpoint, otherwise **422**. | API parameters | Partial: done for the audit log (tests), with the shared `PageParams`; every other list is to do with its module |
-| AC-09 | Parameterised queries only, through SQLAlchemy. No SQL built from strings, including `sort` and `q`. | CLAUDE.md | To do (each repository) |
-| AC-10 | Path ids are UUIDs and booking numbers match `^HST-[A-HJ-NP-Z2-9]{6}$`; anything else gets 422 (or 404 for a well-formed id that does not exist). | API parameters | Partial: ids are done for the audit log (test); the rest is to do with its module |
+| AC-08 | Pagination is capped at `pageSize` 100; `q` is 1–100 characters; `sort` accepts only the values listed for that endpoint, otherwise **422**. | API parameters | Partial: done for the audit log and all content lists (tests); bookings, payments and visitors are to do. The contract and the frontend differ on some `sort` values: see the content plan |
+| AC-09 | Parameterised queries only, through SQLAlchemy. No SQL built from strings, including `sort` and `q`. | CLAUDE.md | Partial: done for every module so far; bookings and payments are to do |
+| AC-10 | Path ids are UUIDs and booking numbers match `^HST-[A-HJ-NP-Z2-9]{6}$`; anything else gets 422 (or 404 for a well-formed id that does not exist). | API parameters | Partial: UUIDs are done everywhere so far (tests); booking numbers are to do. An impossible slug in a public address gets **404**, like an unknown one |
 | AC-11 | A JSON request body is limited in size; larger bodies get **413** `payload_too_large` (1 MB, enforced while reading the body, §15 D7). | API `payload_too_large` code | **Done** (tests) |
 
 ## 7. Content integrity
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| CI-01 | Slugs match `^[a-z0-9]+(?:-[a-z0-9]+)*$`, 3–80 characters, unique per type (**409** `slug_taken`). | API `Slug`, A§7 | To do (modules) |
-| CI-02 | Page slugs reject the reserved list in A§3 with **422**. | A§3 | To do |
-| CI-03 | Every update sends `version`. A stale version gets **409** `version_conflict` with the current item in `current`. | API, A§7 | Partial: `current` is in the error format (test); the check is to do |
-| CI-04 | Rich text is a restricted Markdown subset (paragraphs, `##` and `###`, bold, italic, lists, links). Anything else, including raw HTML, gets **422**. | API `RichText`, A§7, A§10 | To do |
-| CI-05 | Links: external `https:` only; internal paths start with `/` but not `//` or `/\`; `mailto:` only inside rich text. `javascript:`, `data:`, `vbscript:` and every other scheme get **422**. | API `SafeUrl`, `InternalPath`, `HttpsUrl`, A§7 | To do |
-| CI-06 | Plain-text fields reject HTML tags. | A§10 | To do |
-| CI-07 | Publishing an item that points at a draft or archived item gets **422** `unpublished_dependency`. Archiving or deleting an item others depend on gets **409** `in_use`. | A§7 | To do |
-| CI-08 | A testimonial cannot be published without `consent`. | A§7 Testimonial | To do |
-| CI-09 | Status changes on content go through the `publish`, `unpublish` and `archive` action endpoints. `status` in a create or update body is rejected. | API `StatusAction`, CLAUDE.md | To do |
+| CI-01 | Slugs match `^[a-z0-9]+(?:-[a-z0-9]+)*$`, 3–80 characters, unique per type (**409** `slug_taken`). | API `Slug`, A§7 | **Done** (tests). An address a published item had before still finds it |
+| CI-02 | Page slugs reject the reserved list in A§3 with **422**. | A§3 | **Done** (test) |
+| CI-03 | Every update sends `version`. A stale version gets **409** `version_conflict` with the current item in `current`. | API, A§7 | **Done** (tests) |
+| CI-04 | Rich text is a restricted Markdown subset (paragraphs, `##` and `###`, bold, italic, lists, links). Anything else, including raw HTML, gets **422**. | API `RichText`, A§7, A§10 | **Done** (tests) |
+| CI-05 | Links: external `https:` only; internal paths start with `/` but not `//` or `/\`; `mailto:` only inside rich text. `javascript:`, `data:`, `vbscript:` and every other scheme get **422**. | API `SafeUrl`, `InternalPath`, `HttpsUrl`, A§7 | **Done** (tests) |
+| CI-06 | Plain-text fields reject HTML tags. | A§10 | **Done** (tests) |
+| CI-07 | Publishing an item that points at a draft or archived item gets **422** `unpublished_dependency`. Archiving or deleting an item others depend on gets **409** `in_use`. | A§7 | **Done** (tests), with one exception: FAQs and testimonials may be published while their destination or package is not. Visitors then do not see the FAQs, and see the testimonial without its link |
+| CI-08 | A testimonial cannot be published without `consent`. | A§7 Testimonial | **Done** (tests) |
+| CI-09 | Status changes on content go through the `publish`, `unpublish` and `archive` action endpoints. `status` in a create or update body is rejected. | API `StatusAction`, CLAUDE.md | **Done** (tests) |
 | CI-10 | After a successful booking, the backend calls a signed Next.js revalidation endpoint, through the outbox. Seat counts on public pages are only a guide. | A§4, A§14 Q6 | To do (booking) |
 
 ## 8. Media uploads
