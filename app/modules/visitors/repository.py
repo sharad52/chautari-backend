@@ -1,21 +1,29 @@
 """Queries for visitors, their sessions and tokens. No commits here: services own
 transactions."""
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, exists, select, update
+from sqlalchemy import ColumnElement, delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ids import new_id
+from app.core.pagination import has_words, ordering
 from app.modules.visitors.models import (
     Visitor,
     VisitorActionToken,
     VisitorSession,
     VisitorSessionToken,
 )
+from app.modules.visitors.schemas import VisitorFilters
+
+_SORTS = {
+    "createdAt": (Visitor.created_at, Visitor.id),
+    "fullName": (func.lower(Visitor.full_name), Visitor.id),
+}
 
 
 class VisitorRepository:
@@ -47,6 +55,19 @@ class VisitorRepository:
         if for_update:
             statement = statement.with_for_update().execution_options(populate_existing=True)
         return await self.session.scalar(statement)
+
+    async def page(self, filters: VisitorFilters) -> tuple[Sequence[Visitor], int]:
+        """Without the accounts that were deleted."""
+        wanted: list[ColumnElement[bool]] = [Visitor.deleted_at.is_(None)]
+        if filters.q is not None:
+            wanted.append(has_words(filters.q, Visitor.full_name, Visitor.email))
+        if filters.status is not None:
+            wanted.append(Visitor.status == filters.status)
+        count = select(func.count()).select_from(Visitor).where(*wanted)
+        total = await self.session.scalar(count) or 0
+        query = select(Visitor).where(*wanted).order_by(*ordering(filters.sort, _SORTS))
+        rows = await self.session.scalars(query.offset(filters.offset).limit(filters.page_size))
+        return rows.all(), total
 
     async def anonymise(self, visitor_id: UUID, now: datetime) -> None:
         """Remove the personal details and keep the row, which bookings refer to. The

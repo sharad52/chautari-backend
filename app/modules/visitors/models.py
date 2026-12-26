@@ -11,6 +11,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     LargeBinary,
     String,
     Text,
@@ -42,6 +43,7 @@ class Visitor(Base):
             "deleted_at IS NOT NULL OR (phone IS NOT NULL AND password_hash IS NOT NULL)",
             name="details_unless_deleted",
         ),
+        Index("ix_visitors_created_at", "created_at", "id"),  # the admin list
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=new_id)

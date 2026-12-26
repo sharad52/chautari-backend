@@ -41,6 +41,7 @@ from app.modules.media.router import router as media_router
 from app.modules.media.service import MAX_FILE_BYTES
 from app.modules.site.router import admin_router as site_admin_router
 from app.modules.site.router import public_router as site_public_router
+from app.modules.visitors.admin_router import admin_router as visitors_admin_router
 from app.modules.visitors.router import router as visitors_router
 from app.worker import QUEUE_NAME
 
@@ -59,6 +60,7 @@ def build_api_router() -> APIRouter:
     api.include_router(bookings_router)
     api.include_router(payments_router)
     api.include_router(bookings_admin_router)
+    api.include_router(visitors_admin_router)
     api.include_router(admins_router)
     api.include_router(audit_router)
     api.include_router(media_router)

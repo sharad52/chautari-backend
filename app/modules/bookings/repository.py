@@ -1,6 +1,6 @@
 """The only place that queries the booking tables."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -169,6 +169,22 @@ class BookingRepository:
         query = select(Booking).where(*wanted).order_by(*ordering(filters.sort, _SORTS))
         rows = await self.session.scalars(query.offset(filters.offset).limit(filters.page_size))
         return rows.all(), total or 0
+
+    async def counts_of(self, visitor_ids: Collection[UUID]) -> dict[UUID, int]:
+        query = (
+            select(Booking.visitor_id, func.count())
+            .where(Booking.visitor_id.in_(visitor_ids))
+            .group_by(Booking.visitor_id)
+        )
+        return {row[0]: row[1] for row in await self.session.execute(query)}
+
+    async def numbers_of(self, visitor_id: UUID) -> Sequence[str]:
+        query = (
+            select(Booking.booking_number)
+            .where(Booking.visitor_id == visitor_id)
+            .order_by(Booking.created_at.desc(), Booking.id.desc())
+        )
+        return (await self.session.scalars(query)).all()
 
     async def booked_people(self, departure_id: UUID) -> int:
         query = select(func.coalesce(func.sum(Booking.people), 0)).where(
