@@ -49,4 +49,4 @@ async def refresh_pages(ctx: OutboxContext, payload: dict[str, str]) -> None:
         raise RuntimeError(msg)
 
 
-register_handler(REFRESH_PAGES, refresh_pages)
+register_handler(REFRESH_PAGES, refresh_pages, can_wait=True)

@@ -1,7 +1,7 @@
 """The only place that queries the booking tables."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, case, delete, exists, func, or_, select, update
@@ -29,6 +29,10 @@ _SORTS = {
 
 def _ended(now: datetime) -> tuple[ColumnElement[bool], ...]:
     return Booking.status == HELD_STATUS, Booking.hold_expires_at <= now
+
+
+_FORGOTTEN = "deleted@deleted.invalid"
+_LONGEST_WAIT = timedelta(hours=6)
 
 
 class BookingRepository:
@@ -194,6 +198,9 @@ class BookingRepository:
         await self.session.execute(
             update(Payment)
             .where(Payment.id == payment_id)
+            .where(  # nothing about someone who has deleted their account
+                exists().where(Booking.id == Payment.booking_id, Booking.lead_email != _FORGOTTEN)
+            )
             .values(return_params=params)
             .execution_options(synchronize_session=False)
         )
@@ -241,8 +248,9 @@ class BookingRepository:
         self, now: datetime, *, started_after: datetime, limit: int
     ) -> Sequence[Payment]:
         """Without a final word from the provider. Each is due again when as much time has
-        passed since the last question as had passed before it."""
+        passed since the last question as had passed before it, or six hours."""
         ours = and_(Payment.status == "cancelled", Payment.failure_code.is_not(None))
+        waited = func.least(Payment.asked_at - Payment.created_at, _LONGEST_WAIT)
         over = and_(Payment.status == "initiated", Payment.expires_at <= now)
         query = (
             select(Payment)
@@ -251,7 +259,7 @@ class BookingRepository:
             .where(
                 or_(
                     Payment.asked_at.is_(None),
-                    Payment.asked_at + (Payment.asked_at - Payment.created_at) <= now,
+                    Payment.asked_at + waited <= now,
                 )
             )
             .order_by(Payment.asked_at.nulls_first(), Payment.id)
@@ -330,20 +338,26 @@ class BookingRepository:
         paid = exists().where(
             Payment.booking_id == Booking.id, Payment.status.in_(("succeeded", "refunded"))
         )
-        never_paid = (Booking.visitor_id == visitor_id, Booking.paid_amount == 0, ~paid)
+        of_theirs = (Booking.visitor_id == visitor_id, Booking.paid_amount == 0)
+        # Bookings before payments, like everyone; then nothing can be paid in between.
+        await self.session.execute(
+            select(Booking.id).where(*of_theirs).order_by(Booking.id).with_for_update()
+        )
+        never_paid = (await self.session.scalars(select(Booking.id).where(*of_theirs, ~paid))).all()
         await self.session.execute(
             update(Payment)
-            .where(Payment.booking_id.in_(select(Booking.id).where(*never_paid)))
+            .where(Payment.booking_id.in_(never_paid))
             .values(return_params=None)
             .execution_options(synchronize_session=False)
         )
         await self.session.execute(
             update(Booking)
-            .where(*never_paid)
+            .where(Booking.id.in_(never_paid))
             .values(
                 lead_name="Deleted visitor",
-                lead_email="deleted@deleted.invalid",
+                lead_email=_FORGOTTEN,
                 lead_phone="+10000000",
+                lead_country="ZZ",  # ISO 3166: free for private use, and here for "unknown"
                 note=None,
                 cancel_reason=None,
                 cancel_requested_at=None,

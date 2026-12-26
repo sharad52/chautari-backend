@@ -18,6 +18,7 @@ from app.modules.bookings.settle import LookupService
 
 EXPIRE_TIMEOUT_S = 50
 ASKING_S = 20  # of those: after that the seats go back without an answer
+DOWN_AFTER = 2  # questions in a row without an answer: one may be about a single payment
 ASK_TIMEOUT_S = 55
 ASKED_AT_ONCE = 8
 ASKED_FOR = timedelta(days=2)
@@ -33,18 +34,21 @@ def _parts(ctx: Context) -> tuple[Database, OutboxDeps]:
 
 
 async def _ask_first(
-    db: Database, deps: OutboxDeps, provider: PaymentProvider, departure_id: UUID
-) -> bool:
-    """Someone may have paid without a word from the provider. False if it is down."""
+    db: Database, deps: OutboxDeps, provider: PaymentProvider, departure_id: UUID, faults: int
+) -> int:
+    """Someone may have paid without a word from the provider. How many questions in a row
+    had no answer, counting the `faults` before this date."""
     async with db.sessionmaker() as session:
         found = await BookingRepository(session).open_payments_of_ended_holds(
             departure_id, deps.clock.now()
         )
     for payment in found:
+        if faults >= DOWN_AFTER:
+            break
         async with db.sessionmaker() as session:
-            if not await LookupService(session, deps.clock, provider).ask(payment):
-                return False
-    return True
+            answered = await LookupService(session, deps.clock, provider).ask(payment)
+        faults = 0 if answered else faults + 1
+    return faults
 
 
 async def expire_bookings(ctx: Context, /) -> int:
@@ -52,18 +56,18 @@ async def expire_bookings(ctx: Context, /) -> int:
     date, so a fault on one leaves the others alone. How many bookings expired."""
     db, deps = _parts(ctx)
     provider: PaymentProvider = cast("dict[str, Any]", ctx)["payment_provider"]
-    answers = True
+    faults = 0
     stop_asking = asyncio.get_running_loop().time() + ASKING_S
     async with db.sessionmaker() as session:
         dates = await HoldService(session, deps.clock).dates_to_release()
     expired = 0
     for departure_id in dates:
-        if answers:  # a provider that is down is asked once, not for every date
+        if faults < DOWN_AFTER:
             try:
                 async with asyncio.timeout_at(stop_asking):
-                    answers = await _ask_first(db, deps, provider, departure_id)
+                    faults = await _ask_first(db, deps, provider, departure_id, faults)
             except TimeoutError:  # `ask_about_payments` asks again
-                answers = False
+                faults = DOWN_AFTER
             except Exception:
                 logger.exception("payment_lookup_not_applied", departure_id=str(departure_id))
         try:

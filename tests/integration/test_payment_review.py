@@ -5,12 +5,14 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import text
 
 from app.modules.bookings import jobs
 from app.modules.bookings.jobs import ask_about_payments, expire_bookings
 from app.modules.bookings.provider import Event
 from tests.helpers import captured_logs
 from tests.integration.booking_world import (
+    LEAD,
     Traveller,
     Trip,
     blocked,
@@ -87,7 +89,7 @@ async def test_it_asks_less_and_less_often_for_two_days(
         await ask_about_payments(job(world))
         if len(world.api.provider.looked_up) > before:
             asked.append(quarter / 4)
-    assert asked == [0.25, 0.5, 1, 2, 4, 8, 16, 32]
+    assert asked == [0.25, 0.5, 1, 2, 4, 8, 14, 20, 26, 32, 38, 44]
 
 
 @pytest.mark.parametrize("outcome", ["paid", "failed", "cancelled"])
@@ -171,6 +173,66 @@ async def test_leaving_forgets_what_the_return_address_said(
     assert gone.status_code == 204
     (row,) = await rows(world, "SELECT return_params FROM payments")
     assert row["return_params"] is None
+
+
+async def test_nothing_is_kept_after_leaving(
+    world: World, trip: Trip, traveller: Traveller
+) -> None:
+    """The provider sends the other tab back when the account is gone."""
+    started = await traveller.pay(await traveller.book(trip))
+    gone = await traveller.call("DELETE", "auth/me", {"password": traveller.visitor.password})
+    assert gone.status_code == 204
+    path = f"/api/v1/payments/{started['paymentId']}/return"
+    back = await world.api.client.post(path, json={"payer": "Asha"})
+    assert back.status_code == 200
+    (row,) = await rows(
+        world,
+        "SELECT return_params, lead_country FROM payments"
+        " JOIN bookings ON bookings.id = payments.booking_id",
+    )
+    assert (row["return_params"], row["lead_country"]) == (None, "ZZ")
+
+
+async def test_late_money_while_the_account_is_deleted(
+    world: World, trip: Trip, traveller: Traveller
+) -> None:
+    """Both need the booking and its payment: the booking comes first for everyone."""
+    booking = await traveller.book(trip)
+    started = await traveller.pay(booking)
+    await traveller.call("POST", f"bookings/{booking['bookingNumber']}/cancel")
+    async with holding(world, "bookings", booking["id"]) as conn:
+        leaving = asyncio.ensure_future(
+            traveller.call("DELETE", "auth/me", {"password": traveller.visitor.password})
+        )
+        await blocked(world, 1)
+        free = "SELECT 1 FROM payments WHERE id = :id FOR UPDATE NOWAIT"
+        await conn.execute(text(free), {"id": started["paymentId"]})
+        # The money arrives in that moment: the person is still needed for the refund.
+        paid = "UPDATE payments SET status = 'succeeded', verified_at = now() WHERE id = :id"
+        await conn.execute(text(paid), {"id": started["paymentId"]})
+    assert (await leaving).status_code == 204
+    (row,) = await rows(world, "SELECT lead_email FROM bookings")
+    assert row["lead_email"] == LEAD["email"]
+
+
+async def test_one_bad_payment_does_not_cost_others_their_seats(
+    world: World, trip: Trip, traveller: Traveller, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, second = sorted((trip, await make_trip(world)), key=lambda each: str(each.date["id"]))
+    bad = await traveller.pay(await traveller.book(first))
+    booking = await traveller.book(second, 3)
+    started = await traveller.pay(booking)
+    message = Event.model_validate(news(booking, started["paymentId"], "paid"))
+
+    async def lookup(reference: str) -> Event:
+        if reference == f"MOCK-{bad['paymentId']}":
+            raise RuntimeError
+        return message
+
+    monkeypatch.setattr(world.api.provider, "lookup", lookup)
+    await traveller.wait(minutes=30)
+    assert await expire_bookings(job(world)) == 1
+    assert await seats(world, second.date["id"]) == (0, 3)
 
 
 async def test_the_log_leads_to_the_message(world: World, trip: Trip, traveller: Traveller) -> None:

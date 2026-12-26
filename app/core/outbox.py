@@ -105,10 +105,14 @@ class OutboxContext:
 
 OutboxHandler = Callable[[OutboxContext, dict[str, str]], Awaitable[None]]
 HANDLERS: dict[str, OutboxHandler] = {}
+CAN_WAIT: set[str] = set()
 
 
-def register_handler(kind: str, handler: OutboxHandler) -> None:
+def register_handler(kind: str, handler: OutboxHandler, *, can_wait: bool = False) -> None:
+    """`can_wait`: handled after all others, so its delays never hold up an email."""
     HANDLERS[kind] = handler
+    if can_wait:
+        CAN_WAIT.add(kind)
 
 
 # Repository: the only place that queries the outbox table.
@@ -140,7 +144,7 @@ async def _pending_ids(session: AsyncSession, now: datetime, limit: int) -> list
     rows = await session.scalars(
         select(OutboxMessage.id)
         .where(_due(now))
-        .order_by(OutboxMessage.created_at, OutboxMessage.id)
+        .order_by(OutboxMessage.kind.in_(CAN_WAIT), OutboxMessage.created_at, OutboxMessage.id)
         .limit(limit)
     )
     return list(rows)

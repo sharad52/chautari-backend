@@ -85,6 +85,8 @@ class SampleService:
             date = await self.seats.lock(sample.departure_id)
         except NotFoundError:
             return False
+        if self._booked_at(sample).date() >= date.start_date:
+            return False  # the trip left before the booking
         if date.status == "cancelled" or await self.repo.number_is_taken(sample.booking_number):
             return False
         if sample.status in BOOKED_STATUSES:
@@ -94,8 +96,11 @@ class SampleService:
         await self._add(sample, date, await self.seats.package_of(date))
         return True
 
+    def _booked_at(self, sample: SampleBooking) -> datetime:
+        return self.clock.now() - timedelta(days=sample.days_ago, hours=3)
+
     async def _add(self, sample: SampleBooking, date: Departure, package: Package) -> None:
-        created_at = self.clock.now() - timedelta(days=sample.days_ago, hours=3)
+        created_at = self._booked_at(sample)
         total = package.price_amount * sample.people
         paid = any(payment.status in PAID for payment in sample.payments)
         price = {

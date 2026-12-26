@@ -142,7 +142,7 @@ not in the sources; they were decided in §15 D1.
 | AC-07 | The admin visitor list returns name, email, country, status, bookings count and dates only. Phone appears only on the detail. | A§7 Visitor, API `AdminVisitorSummary` | To do |
 | AC-08 | Pagination is capped at `pageSize` 100; `q` is 1–100 characters; `sort` accepts only the values listed for that endpoint, otherwise **422**. | API parameters | Partial: done for the audit log, all content lists and a visitor's own bookings (tests); the admin lists of bookings, payments and visitors are to do. The contract and the frontend differ on some `sort` values: see the content plan |
 | AC-09 | Parameterised queries only, through SQLAlchemy. No SQL built from strings, including `sort` and `q`. | CLAUDE.md | Partial: done for every module so far; the admin sales lists are to do |
-| AC-10 | Path ids are UUIDs and booking numbers match `^HST-[A-HJ-NP-Z2-9]{6}$`; anything else gets 422 (or 404 for a well-formed id that does not exist). | API parameters | **Done** for everything built so far (tests). An impossible slug in a public address gets **404**, like an unknown one |
+| AC-10 | Path ids are UUIDs and booking numbers match `^HST-[A-HJ-NP-Z2-9]{6}$`; anything else gets 422 (or 404 for a well-formed id that does not exist). | API parameters | **Done** for everything built so far (tests). An impossible slug in a public address and an impossible booking number get **404**, like unknown ones |
 | AC-11 | A JSON request body is limited in size; larger bodies get **413** `payload_too_large` (1 MB, enforced while reading the body, §15 D7). | API `payload_too_large` code | **Done** (tests) |
 
 ## 7. Content integrity
@@ -158,7 +158,7 @@ not in the sources; they were decided in §15 D1.
 | CI-07 | Publishing an item that points at a draft or archived item gets **422** `unpublished_dependency`. Archiving or deleting an item others depend on gets **409** `in_use`. | A§7 | **Done** (tests), with one exception: FAQs and testimonials may be published while their destination or package is not. Visitors then do not see the FAQs, and see the testimonial without its link |
 | CI-08 | A testimonial cannot be published without `consent`. | A§7 Testimonial | **Done** (tests) |
 | CI-09 | Status changes on content go through the `publish`, `unpublish` and `archive` action endpoints. `status` in a create or update body is rejected. | API `StatusAction`, CLAUDE.md | **Done** (tests) |
-| CI-10 | After a successful booking, the backend calls a signed Next.js revalidation endpoint, through the outbox. Seat counts on public pages are only a guide. | A§4, A§14 Q6 | To do (booking) |
+| CI-10 | After a successful booking, the backend calls a signed Next.js revalidation endpoint, through the outbox. Seat counts on public pages are only a guide. | A§4, A§14 Q6 | Partial: the signed call is done (tests) and switched off until `REVALIDATE_URL` is set; the frontend has no route for it yet |
 
 ## 8. Media uploads
 
@@ -198,7 +198,7 @@ not in the sources; they were decided in §15 D1.
 |---|---|---|---|
 | BK-07 | `POST /admin/bookings/{id}/status` treats `to` as a **requested** transition. The server checks it against the table above and `allowedTransitions`; it never writes a status it has not checked. The contract stays as it is (§15 D5). | API `BookingStatusChange`, CLAUDE.md | To do |
 | BK-08 | Only the lead traveller's details are collected. Other travellers are a count. The note is at most 1000 characters; the UI warns against passport and card numbers. | A§7 Booking | **Done** (tests) |
-| BK-09 | Hold expiry runs as an idempotent job that releases seats and moves the booking to `expired`, so a lost job run cannot leak seats. | A§7, CLAUDE.md | **Done** (tests). It asks the provider first. Reading, quoting and booking also release ended holds, so a stopped worker blocks no sale |
+| BK-09 | Hold expiry runs as an idempotent job that releases seats and moves the booking to `expired`, so a lost job run cannot leak seats. | A§7, CLAUDE.md | **Done** (tests). The job asks the provider first. Reading, quoting and booking also release ended holds, without asking first, so a stopped worker blocks no sale |
 
 ## 10. Payments
 
@@ -206,7 +206,7 @@ not in the sources; they were decided in §15 D1.
 |---|---|---|---|
 | PY-01 | `POST /payments` takes a booking number only and charges the booking's stored total. | API `CreatePaymentRequest` | **Done** (tests) |
 | PY-02 | `redirectUrl` is a hosted checkout on an allowlisted provider host. Return and cancel URLs come from server config, never from the client. | API `PaymentStart`, A§10 | **Done** (tests) |
-| PY-03 | A return redirect is never proof of payment. `POST /payments/{id}/return` stores the parameters (at most 20, each at most 500 characters) and may start a server-to-server lookup. | API, A§1 anti-goals, A§6.5 | **Done** (tests). The provider is asked at the return, before a hold ends, and then at growing intervals for two days while it has not said how a payment ended |
+| PY-03 | A return redirect is never proof of payment. `POST /payments/{id}/return` stores the parameters (at most 20, each at most 500 characters) and may start a server-to-server lookup. | API, A§1 anti-goals, A§6.5 | **Done** (tests). The provider is asked at the return, when the job ends a hold, and then again and again for two days, at most six hours apart, while it has not said how a payment ended |
 | PY-04 | `POST /payments/webhooks/{provider}` needs no BFF key. It verifies the provider signature over the **raw** body with `PAYMENT_WEBHOOK_SECRET` in constant time before parsing. A bad signature gets **401**. | API, A§6.5, CLAUDE.md | **Done** (tests) |
 | PY-05 | A webhook marks a payment `succeeded` only when the amount, currency and provider reference match the stored payment. Duplicates return **204** and change nothing. | API, A§6.5, A§10 | **Done** (tests). Money for a booking that is no longer held is recorded as `succeeded`; the booking stays as it is, and the visitor and every superadmin get an email about the refund |
 | PY-06 | Webhook handling is idempotent on the provider's event id, and the booking moves to `pending_confirmation` in the same transaction. | A§6.5, CLAUDE.md | **Done** (tests) |

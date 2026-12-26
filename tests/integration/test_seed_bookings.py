@@ -98,6 +98,23 @@ async def test_content_that_was_there_before_gets_only_the_bookings(media_api: A
     assert await rows(api.db, SEATS) == before
 
 
+async def test_nobody_books_a_trip_that_has_left(media_api: Api) -> None:
+    """The content was loaded weeks ago, and only the bookings are new."""
+    await seed(media_api)
+    await execute(
+        media_api.db,
+        "DELETE FROM payments",
+        "DELETE FROM bookings",
+        "DELETE FROM quotes",
+        "DELETE FROM visitors",
+    )
+    media_api.clock.advance(days=30)
+    await seed(media_api)
+    found = await rows(media_api.db, "SELECT departure_date, created_at FROM bookings")
+    assert found
+    assert all(row["created_at"].date() < row["departure_date"] for row in found)
+
+
 async def test_dates_the_owner_changed_are_skipped(media_api: Api) -> None:
     api = media_api
     await seed(api)

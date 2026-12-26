@@ -123,13 +123,12 @@ async def test_the_worker_asks_before_it_gives_seats_away(
 async def test_a_provider_that_is_down_does_not_keep_seats(
     world: World, trip: Trip, traveller: Traveller
 ) -> None:
-    other = await make_trip(world)
-    await traveller.pay(await traveller.book(trip, 3))
-    await traveller.pay(await traveller.book(other, 3))
+    for each in (trip, await make_trip(world), await make_trip(world)):
+        await traveller.pay(await traveller.book(each, 3))
     world.api.provider.fault = RuntimeError("down")
     await traveller.wait(minutes=30)
-    assert await expire_bookings(job(world)) == 2
-    assert len(world.api.provider.looked_up) == 1  # no use asking again in this run
+    assert await expire_bookings(job(world)) == 3
+    assert len(world.api.provider.looked_up) == 2  # after two faults in a row it is down
     assert await seats(world, trip.date["id"]) == (0, 0)
 
 

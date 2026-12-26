@@ -3,7 +3,7 @@
 import asyncio
 import itertools
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -29,6 +29,7 @@ from app.core.outbox import (
     process_message,
     register_handler,
 )
+from app.modules.bookings.refresh import REFRESH_PAGES
 from app.worker import CRON_JOBS, QUEUE_NAME
 from tests.helpers import UNREACHABLE_REDIS_URL, FakeClock, RecordingMailer
 
@@ -233,13 +234,38 @@ async def test_message_added_in_rolled_back_transaction_never_runs(
 
 
 async def test_messages_processed_in_order(db: Database, outbox_deps: OutboxDeps) -> None:
-    for n in range(3):
-        await _add(db, "test.record", {"n": str(n)})
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    for n in (1, 2, 0):  # with times of our own: the clock of a computer can jump back
+        message_id = await _add(db, "test.record", {"n": str(n)})
+        async with db.sessionmaker() as session:
+            message = await session.get_one(OutboxMessage, message_id)
+            message.created_at = start + timedelta(seconds=n)
+            await session.commit()
     assert await drain_outbox(db, outbox_deps) == 3
     assert [c["n"] for c in calls] == ["0", "1", "2"]
 
 
 @pytest.mark.usefixtures("redis_client")  # an empty Redis
+async def test_page_refreshes_wait_for_everything_else(
+    db: Database, outbox_deps: OutboxDeps, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A frontend that hangs must not hold up a password reset."""
+    seen: list[str] = []
+
+    def note(kind: str) -> outbox.OutboxHandler:
+        async def handler(ctx: OutboxContext, payload: dict[str, str]) -> None:
+            seen.append(kind)
+
+        return handler
+
+    monkeypatch.setitem(outbox.HANDLERS, REFRESH_PAGES, note("refresh"))
+    monkeypatch.setitem(outbox.HANDLERS, "test.email", note("email"))
+    for kind in (REFRESH_PAGES, REFRESH_PAGES, "test.email"):
+        await _add(db, kind, {})
+    assert await drain_outbox(db, outbox_deps) == 3
+    assert seen == ["email", "refresh", "refresh"]
+
+
 async def test_kick_relay_enqueues_a_relay_job(migrated: Settings) -> None:
     queue = Queue.from_url(str(migrated.redis_url), name=QUEUE_NAME)
     try:
