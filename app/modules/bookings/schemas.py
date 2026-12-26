@@ -57,6 +57,10 @@ class BookingIn(RequestModel):
     note: Annotated[str, free_text(1000)] = ""
 
 
+class CancellationRequestIn(RequestModel):
+    reason: Annotated[str, free_text(500)]
+
+
 class BookingFilters(PageParams):
     sort: Literal["-createdAt", "departureDate"] = "-createdAt"
 

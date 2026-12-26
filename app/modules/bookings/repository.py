@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -63,6 +63,26 @@ class BookingRepository:
 
     async def key(self, visitor_id: UUID, operation: str, key: UUID) -> IdempotencyKey:
         return await self.session.get_one(IdempotencyKey, (visitor_id, operation, key))
+
+    async def delete_keys(
+        self, *, visitor_id: UUID | None = None, before: datetime | None = None
+    ) -> None:
+        query = delete(IdempotencyKey)
+        if visitor_id is not None:
+            query = query.where(IdempotencyKey.visitor_id == visitor_id)
+        if before is not None:
+            query = query.where(IdempotencyKey.created_at <= before)
+        await self.session.execute(query)
+
+    async def delete_unused_quotes(
+        self, *, visitor_id: UUID | None = None, expired_before: datetime | None = None
+    ) -> None:
+        query = delete(Quote).where(~exists().where(Booking.quote_id == Quote.id))
+        if visitor_id is not None:
+            query = query.where(Quote.visitor_id == visitor_id)
+        if expired_before is not None:
+            query = query.where(Quote.expires_at <= expired_before)
+        await self.session.execute(query)
 
     # ---- bookings
 
@@ -131,3 +151,28 @@ class BookingRepository:
             .execution_options(populate_existing=True)
         )
         return (await self.session.scalars(query)).all()
+
+    # ---- a visitor who leaves
+
+    async def unpaid_of(self, visitor_id: UUID) -> Sequence[Booking]:
+        query = select(Booking).where(
+            Booking.visitor_id == visitor_id, Booking.status == HELD_STATUS
+        )
+        return (await self.session.scalars(query.order_by(Booking.departure_id, Booking.id))).all()
+
+    async def forget_never_paid(self, visitor_id: UUID, now: datetime) -> None:
+        """Take the person out of the bookings that never got any money."""
+        await self.session.execute(
+            update(Booking)
+            .where(Booking.visitor_id == visitor_id, Booking.paid_amount == 0)
+            .values(
+                lead_name="Deleted visitor",
+                lead_email="deleted@deleted.invalid",
+                lead_phone="+10000000",
+                note=None,
+                cancel_reason=None,
+                cancel_requested_at=None,
+                updated_at=now,
+            )
+            .execution_options(synchronize_session=False)
+        )

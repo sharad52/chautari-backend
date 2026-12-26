@@ -19,6 +19,7 @@ from app.core.outbox import add_outbox_message, delete_outbox_messages, kick_rel
 from app.core.ratelimit import RateLimiter
 from app.core.security import IssuedTokens, TokenPrefix, hash_token, ip_prefix
 from app.core.services import Services
+from app.modules.bookings.leaving import visitor_leaves
 from app.modules.visitors import emails
 from app.modules.visitors.limits import (
     EMAIL_SEND_NETWORK,
@@ -282,5 +283,6 @@ class VisitorAuthService:
         await delete_outbox_messages(self.session, {"email": current.visitor.email})
         visitor = await self._lock_unchanged(current.visitor)
         await self.sessions.revoke_all(visitor.id, "account_deleted")
+        await visitor_leaves(self.session, self.services.clock, visitor.id)
         await self.repo.anonymise(visitor.id, self.services.clock.now())
         await self.session.commit()

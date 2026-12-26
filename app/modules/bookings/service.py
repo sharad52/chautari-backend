@@ -9,17 +9,24 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.bff import RequestMeta
 from app.core.clock import Clock
 from app.core.errors import ConflictError, ErrorCode, NotFoundError, RateLimitedError
 from app.core.ids import new_id
 from app.core.ratelimit import RateLimiter
+from app.modules.audit.service import Actor
 from app.modules.bookings import numbers
-from app.modules.bookings.holds import HoldService
+from app.modules.bookings.holds import HoldService, StatusChanger
 from app.modules.bookings.idempotency import claim
 from app.modules.bookings.limits import BOOKINGS
 from app.modules.bookings.models import HELD_STATUS, Booking, Quote
 from app.modules.bookings.repository import BookingRepository
-from app.modules.bookings.schemas import BookingFilters, BookingIn, BookingOut
+from app.modules.bookings.schemas import (
+    BookingFilters,
+    BookingIn,
+    BookingOut,
+    CancellationRequestIn,
+)
 from app.modules.catalog.seats import SeatService, SeatState
 from app.modules.visitors.sessions import lock_active_visitor
 
@@ -36,6 +43,7 @@ class BookingService:
         self.repo = BookingRepository(session)
         self.seats = SeatService(session, clock)
         self.holds = HoldService(session, clock)
+        self.statuses = StatusChanger(session, clock)
 
     async def create(self, visitor_id: UUID, body: BookingIn, key: UUID) -> BookingOut:
         await self.limiter.hit(BOOKINGS, str(visitor_id))
@@ -135,5 +143,41 @@ class BookingService:
     async def get_mine(self, visitor_id: UUID, number: str) -> BookingOut:
         await self.holds.release_of(visitor_id)
         booking = await self._mine(visitor_id, number)
+        await self.session.commit()
+        return BookingOut.of(booking)
+
+    async def _change(
+        self,
+        visitor_id: UUID,
+        number: str,
+        status: str,
+        meta: RequestMeta,
+        reason: str | None = None,
+    ) -> Booking:
+        found = await self._mine(visitor_id, number)
+        await self.holds.release(found.departure_id)
+        date = await self.seats.lock(found.departure_id)
+        booking = await self.repo.booking(found.id, lock=True)
+        if reason is not None:
+            booking.cancel_reason = reason
+            booking.cancel_requested_at = self.clock.now()
+        await self.statuses.change(
+            date, booking, status, Actor("visitor", visitor_id, "Visitor"), meta
+        )
+        return booking
+
+    async def cancel(self, visitor_id: UUID, number: str, meta: RequestMeta) -> BookingOut:
+        """Only while it is unpaid. Its seats are free again."""
+        booking = await self._change(visitor_id, number, "cancelled", meta)
+        await self.session.commit()
+        return BookingOut.of(booking)
+
+    async def request_cancellation(
+        self, visitor_id: UUID, number: str, body: CancellationRequestIn, meta: RequestMeta
+    ) -> BookingOut:
+        """For a confirmed booking. It keeps its seats until the owner decides."""
+        booking = await self._change(
+            visitor_id, number, "cancellation_requested", meta, body.reason
+        )
         await self.session.commit()
         return BookingOut.of(booking)

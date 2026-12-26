@@ -2155,6 +2155,21 @@
         "title": "BookingPageOut",
         "type": "object"
       },
+      "CancellationRequestIn": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "CancellationRequestIn",
+        "type": "object"
+      },
       "CancellationRequestOut": {
         "properties": {
           "reason": {
@@ -11878,6 +11893,100 @@
           }
         },
         "summary": "Get My Booking",
+        "tags": [
+          "bookings"
+        ]
+      }
+    },
+    "/api/v1/bookings/{bookingNumber}/cancel": {
+      "post": {
+        "operationId": "cancel_my_booking_api_v1_bookings__bookingNumber__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingNumber",
+            "required": true,
+            "schema": {
+              "title": "Bookingnumber",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel My Booking",
+        "tags": [
+          "bookings"
+        ]
+      }
+    },
+    "/api/v1/bookings/{bookingNumber}/cancellation-request": {
+      "post": {
+        "operationId": "request_cancellation_api_v1_bookings__bookingNumber__cancellation_request_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingNumber",
+            "required": true,
+            "schema": {
+              "title": "Bookingnumber",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancellationRequestIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Cancellation",
         "tags": [
           "bookings"
         ]

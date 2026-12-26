@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, status
 
+from app.core.bff import RequestMetaDep
 from app.core.db import SessionDep
 from app.core.ratelimit import visitor_limiter
 from app.modules.bookings.quotes import QuoteService
@@ -13,6 +14,7 @@ from app.modules.bookings.schemas import (
     BookingIn,
     BookingOut,
     BookingPageOut,
+    CancellationRequestIn,
     QuoteIn,
     QuoteOut,
 )
@@ -34,6 +36,7 @@ def booking_service(request: Request, session: SessionDep) -> BookingService:
 
 
 BookingServiceDep = Annotated[BookingService, Depends(booking_service)]
+BookingNumberDep = Annotated[str, Path(alias="bookingNumber")]
 IdempotencyKeyDep = Annotated[UUID, Header(alias="Idempotency-Key")]
 
 
@@ -66,8 +69,29 @@ async def list_my_bookings(
 
 @router.get("/{bookingNumber}")
 async def get_my_booking(
-    booking_number: Annotated[str, Path(alias="bookingNumber")],
+    booking_number: BookingNumberDep,
     current: CurrentVisitorDep,
     service: BookingServiceDep,
 ) -> BookingOut:
     return await service.get_mine(current.visitor.id, booking_number)
+
+
+@router.post("/{bookingNumber}/cancel")
+async def cancel_my_booking(
+    booking_number: BookingNumberDep,
+    current: CurrentVisitorDep,
+    meta: RequestMetaDep,
+    service: BookingServiceDep,
+) -> BookingOut:
+    return await service.cancel(current.visitor.id, booking_number, meta)
+
+
+@router.post("/{bookingNumber}/cancellation-request")
+async def request_cancellation(
+    booking_number: BookingNumberDep,
+    body: CancellationRequestIn,
+    current: CurrentVisitorDep,
+    meta: RequestMetaDep,
+    service: BookingServiceDep,
+) -> BookingOut:
+    return await service.request_cancellation(current.visitor.id, booking_number, body, meta)

@@ -121,3 +121,47 @@ async def make_trip(world: World, **date: Any) -> Trip:
 
 async def another_traveller(api: Api, name: str) -> Traveller:
     return Traveller(api, await make_verified_visitor(api, f"{name}@example.com"))
+
+
+async def force_status(world: World, booking_id: str, status: str) -> None:
+    """Put a booking in a status, with the money, times and seats that go with it."""
+    held = status == "pending_payment"
+    booked = status in {"pending_confirmation", "confirmed", "cancellation_requested"}
+    async with world.api.db.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "UPDATE bookings SET status = :status,"
+                " paid_amount = CASE WHEN :paid THEN total_amount ELSE 0 END,"
+                " hold_expires_at = CASE WHEN :held THEN hold_expires_at END,"
+                " cancel_reason = CASE WHEN :asked THEN 'Ill' END,"
+                " cancel_requested_at = CASE WHEN :asked THEN created_at END"
+                " WHERE id = :id"
+            ),
+            {
+                "status": status,
+                "id": booking_id,
+                "held": held,
+                "paid": booked or status == "declined",
+                "asked": status == "cancellation_requested",
+            },
+        )
+        await conn.execute(
+            text(
+                "UPDATE departures SET seats_held = CASE WHEN :held THEN people ELSE 0 END,"
+                " seats_booked = CASE WHEN :booked THEN people ELSE 0 END"
+                " FROM bookings WHERE departure_id = departures.id AND bookings.id = :id"
+            ),
+            {"held": held, "booked": booked, "id": booking_id},
+        )
+
+
+async def audited(world: World) -> list[tuple[str, str, Any]]:
+    """What the audit log says about bookings: who, what, which changes."""
+    async with world.api.db.engine.connect() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT actor_type, action, changes FROM audit_logs"
+                " WHERE entity_type = 'booking' ORDER BY id"
+            )
+        )
+        return [(row[0], row[1], row[2]) for row in rows]
