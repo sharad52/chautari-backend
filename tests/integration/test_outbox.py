@@ -196,7 +196,8 @@ async def test_relay_stops_taking_messages_when_its_time_is_up(
 def test_relay_job_outlives_its_slowest_run() -> None:
     longest = outbox.RELAY_BUDGET_S + outbox.MESSAGE_TIMEOUT_S
     assert longest < outbox.RELAY_JOB_TIMEOUT_S
-    assert [job.timeout for job in CRON_JOBS] == [outbox.RELAY_JOB_TIMEOUT_S]
+    timeouts = [job.timeout for job in CRON_JOBS if job.function is outbox.relay_outbox]
+    assert timeouts == [outbox.RELAY_JOB_TIMEOUT_S]
 
 
 async def test_unknown_kind_is_a_failure_not_a_crash(db: Database, outbox_deps: OutboxDeps) -> None:

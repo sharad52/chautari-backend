@@ -18,6 +18,7 @@ from app.core.logging import configure_logging
 from app.core.mail import SmtpMailer
 from app.core.outbox import RELAY_JOB_TIMEOUT_S, OutboxDeps, relay_outbox
 from app.modules.admins import emails as admin_emails  # noqa: F401  # registers handlers
+from app.modules.audit.jobs import CLEAN_AUDIT_LOG_TIMEOUT_S, clean_audit_log
 from app.modules.visitors import emails  # noqa: F401  # registers handlers
 
 QUEUE_NAME = "chautari"
@@ -41,10 +42,12 @@ async def ping(_ctx: Context) -> str:
     return "pong"
 
 
-JOBS: list[Any] = [ping, relay_outbox]
+JOBS: list[Any] = [ping, relay_outbox, clean_audit_log]
 # The relay also runs every minute, so a message whose kick was lost still goes out.
 CRON_JOBS: list[CronJob[Context]] = [
-    CronJob(relay_outbox, cron="* * * * *", timeout=RELAY_JOB_TIMEOUT_S)
+    CronJob(relay_outbox, cron="* * * * *", timeout=RELAY_JOB_TIMEOUT_S),
+    # 20:15 UTC is 02:00 in Nepal.
+    CronJob(clean_audit_log, cron="15 20 * * *", timeout=CLEAN_AUDIT_LOG_TIMEOUT_S),
 ]
 
 

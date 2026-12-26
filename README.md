@@ -4,7 +4,7 @@ API for Chautari, a Nepal trekking platform: published trekking content, visitor
 
 The web app lives in a separate repository, `chautari-frontend`.
 
-> **Status:** visitor accounts work end to end (`/api/v1/auth/*`): signup, email verification, login, refresh, logout, password reset and change, and the profile. So does superadmin sign-in (`/api/v1/admin/auth/*`): password, authenticator code, recovery codes, sessions and re-authentication, with every step in an append-only audit log. The rest of the admin panel, content, bookings, payments and demo content are not built yet.
+> **Status:** visitor accounts work end to end (`/api/v1/auth/*`): signup, email verification, login, refresh, logout, password reset and change, and the profile. So does superadmin sign-in (`/api/v1/admin/auth/*`): password, authenticator code, recovery codes, sessions and re-authentication, with every step in an append-only audit log that superadmins can read and filter (`/api/v1/admin/audit-logs`) and that keeps entries for one year. The rest of the admin panel, content, bookings, payments and demo content are not built yet.
 
 ## Stack
 

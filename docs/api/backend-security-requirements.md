@@ -140,9 +140,9 @@ not in the sources; they were decided in §15 D1.
 | AC-05 | Public endpoints (`/public/*`) return `published` content only. Draft and archived items get **404**. | API `info.description`, A§7 | To do (public pages) |
 | AC-06 | Public guide responses never contain `licenceNumber` or `contact`; the public response schema does not have those fields. | A§7 Guide | To do (modules) |
 | AC-07 | The admin visitor list returns name, email, country, status, bookings count and dates only. Phone appears only on the detail. | A§7 Visitor, API `AdminVisitorSummary` | To do |
-| AC-08 | Pagination is capped at `pageSize` 100; `q` is 1–100 characters; `sort` accepts only the values listed for that endpoint, otherwise **422**. | API parameters | To do |
+| AC-08 | Pagination is capped at `pageSize` 100; `q` is 1–100 characters; `sort` accepts only the values listed for that endpoint, otherwise **422**. | API parameters | Partial: done for the audit log (tests), with the shared `PageParams`; every other list is to do with its module |
 | AC-09 | Parameterised queries only, through SQLAlchemy. No SQL built from strings, including `sort` and `q`. | CLAUDE.md | To do (each repository) |
-| AC-10 | Path ids are UUIDs and booking numbers match `^HST-[A-HJ-NP-Z2-9]{6}$`; anything else gets 422 (or 404 for a well-formed id that does not exist). | API parameters | To do |
+| AC-10 | Path ids are UUIDs and booking numbers match `^HST-[A-HJ-NP-Z2-9]{6}$`; anything else gets 422 (or 404 for a well-formed id that does not exist). | API parameters | Partial: ids are done for the audit log (test); the rest is to do with its module |
 | AC-11 | A JSON request body is limited in size; larger bodies get **413** `payload_too_large` (1 MB, enforced while reading the body, §15 D7). | API `payload_too_large` code | Partial: oversized bodies are refused (test), but one sent in chunks to a real endpoint gets 400 instead of 413 |
 
 ## 7. Content integrity
@@ -222,8 +222,8 @@ not in the sources; they were decided in §15 D1.
 | AU-01 | The audit log is append-only: the application's database role can insert and select but not update or delete. Migrations run as a separate role. | A§7 AuditLog, your data model request | Partial: a database trigger refuses updates, truncation and deleting entries younger than one year (tests); separate database roles are to do (deployment) |
 | AU-02 | Logged: every admin login, MFA and re-auth attempt (success and failure); every content create, update, publish, unpublish, archive and delete; booking status changes; visitor disable and enable; CLI actions. | A§7 AuditLog | Partial: superadmin sign-in, codes, enrolment, re-auth, logout and commands done (tests); the rest is to do with its module |
 | AU-03 | Entries record `actor`, `action`, entity, `changes` (with secrets and personal data redacted), `ipPrefix` (IPv4 /24, IPv6 /48), `userAgent` (at most 200), `requestId` and `outcome`. Never a full IP. | API `AuditLog`, A§7, A§14 Q7 | **Done** (tests) |
-| AU-04 | Entries are kept one year, then deleted by a job that runs as the migration role. | A§14 Q7 | To do |
-| AU-05 | Admin endpoints for the audit log are read only. | A§7, API | To do |
+| AU-04 | Entries are kept one year, then deleted by a job that runs as the migration role. | A§14 Q7 | **Done** (tests): a daily worker job, and the trigger refuses to delete newer entries. A separate database role is to do (deployment) |
+| AU-05 | Admin endpoints for the audit log are read only. | A§7, API | **Done** (tests) |
 
 ## 12. Errors and logging
 

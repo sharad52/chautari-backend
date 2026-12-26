@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, delete, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.models import AuditLog
@@ -65,3 +65,21 @@ class AuditRepository:
             .offset(filters.offset)
         )
         return list(rows), total
+
+    async def delete_expired(self, limit: int) -> int:
+        """Delete up to `limit` entries older than one year. By the database's clock, as
+        the trigger that guards the table does. Skips rows another run is deleting."""
+        expired = (
+            select(AuditLog.id)
+            .where(AuditLog.at < func.now() - text("interval '1 year'"))
+            .order_by(AuditLog.at)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        rows = await self.session.scalars(
+            delete(AuditLog)
+            .where(AuditLog.id.in_(expired))
+            .returning(AuditLog.id)
+            .execution_options(synchronize_session=False)
+        )
+        return len(rows.all())

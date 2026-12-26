@@ -1,5 +1,6 @@
 """The append-only audit log (AU-01, AU-03)."""
 
+import asyncio
 from datetime import timedelta
 from typing import Any
 
@@ -10,7 +11,9 @@ from sqlalchemy.exc import DBAPIError
 from app.core.bff import RequestMeta
 from app.core.db import Database
 from app.core.ids import new_id
+from app.modules.audit.jobs import clean_audit_log
 from app.modules.audit.service import SYSTEM, Actor, AuditService, Change
+from app.worker import CRON_JOBS, JOBS
 from tests.helpers import FakeClock
 
 META = RequestMeta(client_ip="203.0.113.9", user_agent="Mozilla/5.0", request_id="req-1")
@@ -82,12 +85,23 @@ async def test_entry_without_a_request_still_has_a_request_id(db: Database) -> N
         "travellers.0.passportNumber",
         "internalNotes",
         "address.line1",
+        "otp",
+        "cardNumber",
+        "cancelReason",
+        "leadTraveller.fullName",
     ],
 )
 async def test_sensitive_changes_are_stored_without_values(db: Database, path: str) -> None:
     await record(db, FakeClock(), changes=[Change(path, "before", "after")])
     (row,) = await entries(db)
     assert row["changes"] == [{"path": path, "redacted": True}]
+
+
+async def test_ordinary_fields_keep_their_values(db: Database) -> None:
+    changes = [Change(path, 1, 2) for path in ("title", "cardinality", "reasonable")]
+    await record(db, FakeClock(), changes=changes)
+    (row,) = await entries(db)
+    assert [change["to"] for change in row["changes"]] == [2, 2, 2]
 
 
 async def test_entry_disappears_with_a_rolled_back_transaction(db: Database) -> None:
@@ -123,4 +137,52 @@ async def test_delete_after_one_year_is_allowed(db: Database) -> None:
     await record(db, FakeClock(now - timedelta(days=367)))
     async with db.engine.begin() as conn:
         await conn.execute(text("DELETE FROM audit_logs"))
+    assert await entries(db) == []
+
+
+async def record_aged(db: Database, *days: int) -> None:
+    """The clean-up and the trigger use the database's clock, so ages count from it."""
+    async with db.engine.connect() as conn:
+        now = await conn.scalar(text("SELECT now()"))
+    assert now is not None
+    for age in days:
+        await record(db, FakeClock(now - timedelta(days=age)), action=f"age.{age}")
+
+
+async def clean_up(db: Database, batch: int = 1000) -> int:
+    async with db.sessionmaker() as session:
+        return await AuditService(session, FakeClock()).delete_expired(batch)
+
+
+async def test_clean_up_deletes_only_entries_older_than_a_year(db: Database) -> None:
+    await record_aged(db, 800, 367, 364, 0)
+    assert await clean_up(db) == 2
+    assert [row["action"] for row in await entries(db)] == ["age.364", "age.0"]
+    assert await clean_up(db) == 0
+
+
+async def test_clean_up_works_in_batches(db: Database) -> None:
+    await record_aged(db, 400, 401, 402, 403, 404, 10)
+    assert await clean_up(db, batch=2) == 5
+    assert [row["action"] for row in await entries(db)] == ["age.10"]
+
+
+async def test_two_clean_ups_at_once_do_not_fail(db: Database) -> None:
+    """One is stopped in the middle, holding its rows; the other neither waits nor fails."""
+    await record_aged(db, 400, 401, 402)
+    async with db.engine.connect() as conn:
+        await conn.execute(text("SELECT id FROM audit_logs WHERE action = 'age.402' FOR UPDATE"))
+        assert await asyncio.wait_for(clean_up(db), timeout=5) == 2
+        await conn.rollback()
+    assert [row["action"] for row in await entries(db)] == ["age.402"]
+    assert await clean_up(db) == 1
+
+
+async def test_the_worker_runs_the_clean_up_daily(db: Database) -> None:
+    (job,) = [cron for cron in CRON_JOBS if cron.function is clean_audit_log]
+    assert job.cron == "15 20 * * *"  # 02:00 in Nepal
+    assert clean_audit_log in JOBS
+    await record_aged(db, 400)
+    context: Any = {"db": db}
+    assert await clean_audit_log(context) == 1
     assert await entries(db) == []

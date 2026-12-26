@@ -24,28 +24,24 @@ from app.modules.audit.repository import AuditRepository
 from app.modules.audit.schemas import AuditFilters
 
 _WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
+# Secrets and personal data (F§13): stored as "changed", without the values.
 _SENSITIVE_WORDS = frozenset(
-    [
+    word + plural
+    for word in [
         "password",
         "code",
         "token",
         "secret",
+        "otp",
         "email",
         "phone",
         "passport",
+        "card",
         "note",
-        "address",
-        "passwords",
-        "codes",
-        "tokens",
-        "secrets",
-        "emails",
-        "phones",
-        "passports",
-        "notes",
-        "addresses",
+        "reason",
     ]
-)
+    for plural in ("", "s")
+) | {"address", "addresses", "traveller"}
 
 
 @dataclass(frozen=True)
@@ -119,3 +115,13 @@ class AuditService:
         if entry is None:
             raise NotFoundError
         return entry
+
+    async def delete_expired(self, batch: int = 1000) -> int:
+        """Delete entries older than one year, each batch in its own transaction."""
+        total = 0
+        while True:
+            deleted = await self.repo.delete_expired(batch)
+            await self.repo.session.commit()
+            total += deleted
+            if deleted < batch:
+                return total
