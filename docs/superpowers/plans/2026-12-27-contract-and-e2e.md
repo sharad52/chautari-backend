@@ -29,7 +29,11 @@
 
 - `POST /admin/auth/mfa/recovery-codes`: the summary says the re-auth must be made with a code. **Frontend:** `runNewRecoveryCodes` answers `method: 'code'`; `RecoveryCodes.tsx` opens its dialog with `isCodeOnly`. Until then choosing the password opens the dialog again, and "Use a code from the app instead" works.
 - `POST /admin/auth/mfa/rotate/confirm`: add 429. **Frontend:** nothing, it handles it.
-- Anything Task 1 finds is added here with its frontend impact, and waits for the owner. It is never changed silently.
+- Found by Task 1, in the document only; the frontend handles all of it already. Waiting for the owner, and until then listed in `tests/contract.py`:
+  - `PublicGuide`: remove `additionalProperties: false`. `PublicGuideDetail` extends it, so as written no guide page can match.
+  - `HomepageSection.data`: give each of the five `oneOf` parts `additionalProperties: false`. As written most sections match several parts, which `oneOf` forbids.
+  - Add 409 to `DELETE /admin/faqs/{id}` and `DELETE /admin/testimonials/{id}` (`in_use`: the homepage shows it) and to `DELETE /admin/auth/sessions/{id}` (its summary already says so).
+  - Add 404 to `GET` and `PUT /admin/site-settings` and `GET /public/site-settings` (no settings saved yet).
 
 ## Global Constraints
 
@@ -56,19 +60,19 @@
 
 **Interfaces:** Produces `tests.contract.check(response: httpx.Response) -> None` (raises `ContractError` naming the operation, status and JSON path, never the value) and `tests.contract.seen: set[tuple[str, str]]`, the operations that gave a checked success.
 
-- [ ] **Step 1: Failing unit tests of the checker**, each on a hand-made `httpx.Response`:
+- [x] **Step 1: Failing unit tests of the checker**, each on a hand-made `httpx.Response`:
   - `test_a_right_answer_passes`
   - `test_a_wrong_type_is_named`, `test_a_missing_field_is_named`, `test_a_null_where_none_is_allowed_is_named`
   - `test_a_field_the_contract_does_not_know_is_named` (the contract rarely says `additionalProperties: false`, so the checker adds this itself, through `allOf`)
   - `test_a_status_the_contract_does_not_list_is_named`; allowed without a listing: 401 and 403 (every guarded route), 405, 422, 429, 503
   - `test_an_error_must_be_a_problem_document`
   - `test_the_message_holds_no_values`
-- [ ] **Step 2: Run them.** `uv run pytest tests/unit/test_contract_checker.py`. Expected: FAIL, no module `tests.contract`.
-- [ ] **Step 3: Write `tests/contract.py`**, `Draft202012Validator` (the contract is OpenAPI 3.1), validators cached per operation and status. Formats `date-time` and `uuid` are checked with the standard library. Unknown paths, health checks and the webhook are ignored.
-- [ ] **Step 4: Connect it** as a response hook in `running_client`. Run all integration tests in two halves. Expected: failures wherever an answer differs.
-- [ ] **Step 5: Settle each difference.** Ours is wrong: a named test, then the fix. The contract is wrong or silent: add it to "Proposed contract changes" and list it as a known difference in `tests/contract.py` until approved.
-- [ ] **Step 6: Cover all operations.** Each half writes `seen` to a file; a script in `make check` fails if one of the 120 never gave a checked success. Expected: 120 of 120.
-- [ ] **Step 7: Commit** "Check every answer against the contract".
+- [x] **Step 2: Run them.** `uv run pytest tests/unit/test_contract_checker.py`. Expected: FAIL, no module `tests.contract`.
+- [x] **Step 3: Write `tests/contract.py`**, `Draft202012Validator` (the contract is OpenAPI 3.1), validators cached per operation and status. Formats `date-time` and `uuid` are checked with the standard library. Unknown paths, health checks and the webhook are ignored.
+- [x] **Step 4: Connect it** as a response hook in `running_client`. Run all integration tests in two halves. Expected: failures wherever an answer differs.
+- [x] **Step 5: Settle each difference.** Ours is wrong: a named test, then the fix. The contract is wrong or silent: add it to "Proposed contract changes" and list it as a known difference in `tests/contract.py` until approved.
+- [x] **Step 6: Cover all operations.** Each half writes `seen` to a file; a script in `make check` fails if one of the 120 never gave a checked success. Expected: 120 of 120.
+- [x] **Step 7: Commit** "Check every answer against the contract".
 
 ### Task 2: The frontend's end-to-end tests against this backend
 

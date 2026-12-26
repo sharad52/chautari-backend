@@ -407,7 +407,7 @@ paths:
   /admin/auth/mfa/recovery-codes:
     post:
       tags: [Admin auth]
-      summary: Replace the recovery codes (re-auth required). Shown once.
+      summary: Replace all ten recovery codes (re-auth made with a code; a password re-auth gives 403 reauth_required). Shown once.
       operationId: adminNewRecoveryCodes
       security: [{ bffKey: [], adminBearer: [] }]
       responses:
@@ -449,7 +449,7 @@ paths:
       tags: [Admin auth]
       summary: >-
         Start a move to a new authenticator app. Needs a fresh re-auth made with a
-        TOTP code (a password re-auth gives 403 reauth_required). The current app
+        TOTP code (a password re-auth gives 403 reauth_required). Shown once. The current app
         keeps working until confirmed; an unconfirmed move lapses after 10 minutes.
       operationId: adminMfaRotateStart
       security: [{ bffKey: [], adminBearer: [] }]
@@ -485,6 +485,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /admin/auth/sessions/{id}:
     delete:
       tags: [Admin auth]

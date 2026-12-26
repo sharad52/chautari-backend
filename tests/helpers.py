@@ -14,6 +14,7 @@ from fastapi import FastAPI
 
 from app.core.config import Settings
 from app.core.mail import EmailMessage
+from tests.contract import check_answer
 
 # Nothing listens on port 1, so connections fail at once.
 UNREACHABLE_DATABASE_URL = "postgresql+asyncpg://chautari:unused@127.0.0.1:1/chautari"
@@ -125,7 +126,11 @@ async def running_client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     """An HTTP client for `app`, with its lifespan (startup and shutdown) running."""
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
-        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://testserver",
+            event_hooks={"response": [check_answer]},
+        ) as client:
             yield client
 
 

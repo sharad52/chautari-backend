@@ -23,6 +23,7 @@ venv/
 .hypothesis/
 .coverage
 .coverage.*
+.contract-seen.*
 coverage.xml
 /htmlcov/
 

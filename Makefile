@@ -93,6 +93,7 @@ test-integration-1 test-integration-2: test-integration-%: # one half, on its ow
 coverage:
 	$(UV) run coverage combine .coverage.unit .coverage.integration1 .coverage.integration2
 	$(UV) run coverage report
+	$(UV) run python -m tests.contract
 
 test: ## Run all tests, with coverage
 	@$(MAKE) --no-print-directory -j3 --output-sync=target test-unit test-integration-1 test-integration-2

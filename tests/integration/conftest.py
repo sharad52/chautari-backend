@@ -50,6 +50,7 @@ from tests.backends import (
     configured_redis_url,
     describe,
 )
+from tests.contract import write_seen
 from tests.helpers import (
     FakeClock,
     RecordingMailer,
@@ -71,6 +72,11 @@ TEST_RUN_LOCK = 727201
 if TYPE_CHECKING:
     from tests.integration.booking_world import Traveller, Trip
     from tests.integration.content_world import World
+
+
+def pytest_sessionfinish() -> None:
+    if HALF:
+        write_seen(HALF)
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
