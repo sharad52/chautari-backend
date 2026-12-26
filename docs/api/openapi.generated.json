@@ -3205,8 +3205,10 @@
             "schema": {
               "default": "-createdAt",
               "enum": [
+                "createdAt",
                 "-createdAt",
-                "filename"
+                "filename",
+                "-filename"
               ],
               "title": "Sort",
               "type": "string"

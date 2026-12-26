@@ -1,6 +1,6 @@
 """Site settings, regions and the homepage. Each public method is one transaction."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -66,6 +66,15 @@ def _section_data(section_type: str, data: dict[str, Any]) -> dict[str, Any]:
         ]
         raise ValidationFailedError(fields=fields) from None
     return checked.model_dump(mode="json", by_alias=True)
+
+
+def _arrangement(sections: Iterable[HomepageSection]) -> dict[str, Any]:
+    """For the audit log."""
+    shown = list(sections)
+    return {
+        "order": [section.type for section in shown],
+        "hidden": [section.type for section in shown if not section.visible],
+    }
 
 
 class SiteService:
@@ -195,7 +204,7 @@ class SiteService:
     async def update_section(
         self, editor: Editor, section_type: str, body: SectionUpdateIn
     ) -> AdminSectionOut:
-        section = await self.repo.section(section_type)
+        section = await self.repo.section(section_type) if section_type in SECTION_DATA else None
         if section is None:
             raise NotFoundError
         before = AdminSectionOut.model_validate(section).model_dump(mode="json", by_alias=True)
@@ -224,11 +233,14 @@ class SiteService:
                 for section in sections.values()
             ]
             raise ConflictError(code=ErrorCode.VERSION_CONFLICT, current=current)
+        before = _arrangement(sections.values())
         for position, place in enumerate(body.sections):
             section = sections[place.type]
             section.position, section.visible = position, place.visible
             self._touch(section, editor)
-        await editor.record(self.audit, "reorder", ("homepage", None))
+        after = _arrangement(sorted(sections.values(), key=lambda section: section.position))
+        changes = changes_between(before, after)
+        await editor.record(self.audit, "reorder", ("homepage", None), changes)
         await self.session.commit()
 
     async def public_homepage(self) -> list[PublicSectionOut]:

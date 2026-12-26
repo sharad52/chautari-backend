@@ -98,6 +98,18 @@ def test_the_allowed_markdown_is_accepted(text: str) -> None:
         "# Title",
         "#### Deep",
         "> quote",
+        "- > quote",
+        "- # Title",
+        "1. ## Title",
+        "Title\n===",
+        "Title\n---",
+        "use `code`",
+        "| a | b |\n| --- | --- |",
+        "~~gone~~",
+        "- [x]: javascript:alert(1)",
+        "[a\\]b]: javascript:alert(1)",
+        "[x](/&#x2F;evil.example)",
+        "[x](/&sol;evil.example)",
         "[x]: javascript:alert(1)",
         "[x](javascript:alert(1))",
         "[x]( javascript:alert(1))",
@@ -122,7 +134,7 @@ def test_plain_text_refuses_html_and_is_trimmed() -> None:
     block = Annotated[str, fields.plain_block(0, 20)]
     assert TypeAdapter[str](line).validate_python("  5 < 6  ") == "5 < 6"
     assert TypeAdapter[str](block).validate_python("one\r\ntwo") == "one\ntwo"
-    for bad in ("<b>x</b>", "a\nb", "a\x00b", "   ", "x", "x" * 21):
+    for bad in ("<b>x</b>", "a\nb", "a\x00b", "abc\u202edef", "   ", "x", "x" * 21):
         assert not accepts(line, bad), bad
     for bad in ("<i>", "a\x00b", "x" * 21):
         assert not accepts(block, bad), bad

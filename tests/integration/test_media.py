@@ -8,9 +8,11 @@ from uuid import UUID
 import httpx
 import pytest
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ValidationFailedError
 from app.core.ids import new_id
+from app.modules.media.models import Media
 from app.modules.media.service import UPLOADS, MediaUses
 from tests.images import BLUE, RED, picture
 from tests.integration.conftest import Api, EnrolledAdmin
@@ -191,6 +193,26 @@ async def test_a_file_that_cannot_be_stored_leaves_no_record(
     await uploaded(media_api, enrolled_admin)
 
 
+async def test_a_lost_connection_while_saving_never_costs_the_file(
+    media_api: Api, enrolled_admin: EnrolledAdmin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The database may have saved the record although we never heard so."""
+    commit = AsyncSession.commit
+
+    async def commit_then_fail(session: AsyncSession) -> None:
+        saved = any(isinstance(item, Media) for item in session.identity_map.values())
+        await commit(session)
+        if saved:
+            raise ConnectionError
+
+    monkeypatch.setattr(AsyncSession, "commit", commit_then_fail)
+    assert (await upload(media_api, enrolled_admin)).status_code == 500
+    monkeypatch.undo()
+    item = await uploaded(media_api, enrolled_admin)
+    async with httpx.AsyncClient() as client:
+        assert (await client.get(item["url"])).status_code == 200
+
+
 async def test_list_search_sort_and_unused(media_api: Api, enrolled_admin: EnrolledAdmin) -> None:
     async def names(**params: Any) -> list[str]:
         found = await media_api.client.get(URL, params=params, headers=enrolled_admin.auth)
@@ -203,6 +225,8 @@ async def test_list_search_sort_and_unused(media_api: Api, enrolled_admin: Enrol
     await use(media_api, red["id"])
     assert await names() == ["a.jpg", "b.jpg"]
     assert await names(sort="-createdAt", pageSize=1, page=2) == ["b.jpg"]
+    # The table's headers sort both ways.
+    assert await names(sort="createdAt") == await names(sort="-filename") == ["b.jpg", "a.jpg"]
     assert await names(sort="filename") == ["a.jpg", "b.jpg"]
     assert await names(q="machha 100%") == ["b.jpg"]
     assert await names(q="%") == ["b.jpg"]

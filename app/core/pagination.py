@@ -1,6 +1,7 @@
 """Numbered pages for lists (AC-08). A list's query parameters subclass `PageParams` and
 add their filters; its response subclasses `PageMetaOut` and adds `items`."""
 
+from collections.abc import Mapping, Sequence
 from typing import Annotated, Any
 
 from pydantic import Field
@@ -46,3 +47,11 @@ def has_words(q: str, *columns: InstrumentedAttribute[Any]) -> ColumnElement[boo
         or_(*(column.icontains(word, autoescape=True) for column in columns)) for word in q.split()
     )
     return and_(*words)
+
+
+def ordering(sort: str, columns: Mapping[str, Sequence[Any]]) -> list[ColumnElement[Any]]:
+    """What to order by. A minus in front of the name turns the order round. Add the id as
+    the last one, so that pages never overlap."""
+    down = sort.startswith("-")
+    chosen = columns[sort.removeprefix("-")]
+    return [column.desc() if down else column.asc() for column in chosen]

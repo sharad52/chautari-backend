@@ -1,15 +1,16 @@
 """Uploaded images are decoded and written again (MU-01, MU-03, MU-04)."""
 
 import base64
+import contextlib
 import struct
 import time
 import zlib
 
 import pytest
-from PIL import Image, ImageCms
+from PIL import Image
 
 from app.modules.media.images import BadImageError, process
-from tests.images import BLUE, MARKER, RED, decode, encode, near, picture
+from tests.images import BLUE, MARKER, RED, decode, encode, near, picture, wide_colour_profile
 
 
 @pytest.mark.parametrize(
@@ -130,15 +131,55 @@ def test_a_photo_taken_sideways_is_turned_upright() -> None:
     assert near(upright.getpixel((200, 500)), RED)
 
 
-def test_colours_are_converted_to_the_web_standard() -> None:
-    """The same numbers mean another colour in another profile; ours are always sRGB."""
-    lab = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
-    same = process(encode(Image.new("RGB", (400, 400), RED), "PNG", icc_profile=lab))
-    assert near(decode(same.data).getpixel((5, 5)), RED, 2)
-    assert "icc_profile" not in decode(same.data).info
-    # A broken profile is ignored.
+@pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP", "AVIF"])
+def test_colours_are_converted_to_the_web_standard(fmt: str) -> None:
+    """The same numbers mean a stronger colour in a phone's profile; ours are sRGB."""
+    photo = Image.new("RGB", (400, 400), (200, 100, 50))
+    result = decode(process(encode(photo, fmt, icc_profile=wide_colour_profile())).data)
+    assert near(result.convert("RGB").getpixel((5, 5)), (215, 93, 31), 5)
+    assert "icc_profile" not in result.info
+
+
+def test_a_broken_colour_profile_is_ignored() -> None:
     odd = process(encode(Image.new("RGB", (400, 400), RED), "PNG", icc_profile=b"nonsense"))
     assert near(decode(odd.data).getpixel((5, 5)), RED, 2)
+
+
+def _tiff_exif(*tags: tuple[int, int, int, bytes]) -> bytes:
+    """An EXIF block with exactly these (tag, type, count, value) entries."""
+    table, data, start = b"", b"", 8 + 2 + 12 * len(tags) + 4
+    for tag, kind, number, value in tags:
+        if len(value) > 4:
+            cell = struct.pack(">I", start + len(data))
+            data += value
+        else:
+            cell = value.ljust(4, b"\0")
+        table += struct.pack(">HHI", tag, kind, number) + cell
+    return b"Exif\0\0MM\0*\0\0\0\x08" + struct.pack(">H", len(tags)) + table + bytes(4) + data
+
+
+@pytest.mark.parametrize(
+    "odd_tag",
+    [
+        (0x010E, 5, 1, struct.pack(">II", 1, 3)),  # a description that is a fraction
+        (0x011A, 2, 6, b"wrong\0"),  # a resolution that is a text
+    ],
+)
+def test_odd_photo_data_does_not_matter(odd_tag: tuple[int, int, int, bytes]) -> None:
+    exif = _tiff_exif(odd_tag, (0x0112, 3, 1, struct.pack(">H", 6)))
+    result = process(picture(size=(600, 400), exif=exif))
+    assert (result.width, result.height) == (400, 600)
+
+
+def test_damaged_files_are_never_a_server_error() -> None:
+    noise = Image.effect_noise((420, 420), 60).convert("RGB")
+    for fmt in ("AVIF", "WEBP", "JPEG", "PNG"):
+        good = encode(noise, fmt)
+        for at in range(0, len(good), max(1, len(good) // 60)):
+            damaged = bytearray(good)
+            damaged[at] ^= 0xFF
+            with contextlib.suppress(BadImageError):
+                process(bytes(damaged))
 
 
 def test_other_colour_modes_are_converted() -> None:

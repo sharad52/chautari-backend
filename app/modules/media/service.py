@@ -50,7 +50,8 @@ from app.modules.media.schemas import (
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
 UPLOADS = Limit("media:upload", limit=60, window_s=3600)
-# Each large image takes a processor core and about 250 MB for a few seconds.
+# Two at once: a processor core each and, at 40 megapixels, 130 MB for a JPEG up to 610 MB
+# for a see-through WebP. Leave the API 1.5 GB.
 _AT_ONCE = asyncio.Semaphore(2)
 
 logger = structlog.get_logger(__name__)
@@ -197,11 +198,15 @@ class MediaService:
             )
             if media is not None:
                 await self._record(admin, "media.upload", media.id, meta)
-                await self.session.commit()
+                await self.session.flush()
         except Exception:
             await self._discard(key)
             raise
-        if media is None:  # the same file was uploaded at the same moment
+        if media is not None:
+            # If this fails the record may still be saved, so the file stays: one too many
+            # harms nothing, one too few is a broken picture.
+            await self.session.commit()
+        else:  # the same file was uploaded at the same moment
             await self._discard(key)
             media = await self.repo.by_upload(sha256)
             if media is None:

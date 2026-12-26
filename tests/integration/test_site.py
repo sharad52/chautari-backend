@@ -231,10 +231,13 @@ async def test_section_rules(api: Api, enrolled_admin: EnrolledAdmin, hero_image
             f"{HOMEPAGE}/sections/faq", json=body, headers=enrolled_admin.auth
         )
         assert response.status_code == 422
-    missing = await api.client.patch(
-        f"{HOMEPAGE}/sections/banner", json={"version": 1, "data": {}}, headers=enrolled_admin.auth
-    )
-    assert missing.status_code == 404
+    for unknown_type in ("banner", "%00"):
+        missing = await api.client.patch(
+            f"{HOMEPAGE}/sections/{unknown_type}",
+            json={"version": 1, "data": {}},
+            headers=enrolled_admin.auth,
+        )
+        assert missing.status_code == 404
 
 
 def order_of(
@@ -287,7 +290,9 @@ async def test_changes_are_audited(
     await put(api, enrolled_admin, tagline="New", contact={"email": "new@example.com"})
     kinds = [s["type"] for s in sections(hero_image)]
     auth = enrolled_admin.auth
-    await api.client.put(f"{HOMEPAGE}/order", json=order_of(kinds), headers=auth)
+    moved = [kinds[0], kinds[2], kinds[1], *kinds[3:]]
+    order = order_of(moved, hidden=("regions", "testimonials", "faq"))
+    await api.client.put(f"{HOMEPAGE}/order", json=order, headers=auth)
     body = {"version": 2, "data": {"title": "Ask us", "faqIds": []}}
     await api.client.patch(f"{HOMEPAGE}/sections/faq", json=body, headers=auth)
     (settings,) = [
@@ -303,4 +308,12 @@ async def test_changes_are_audited(
     assert [(e["action"], e["entityId"]) for e in entries] == [
         ("homepage.reorder", None),
         ("homepage.update", "faq"),
+    ]
+    assert entries[0]["changes"] == [
+        {"path": "order", "from": kinds, "to": moved},
+        {
+            "path": "hidden",
+            "from": ["testimonials", "faq"],
+            "to": ["regions", "testimonials", "faq"],
+        },
     ]

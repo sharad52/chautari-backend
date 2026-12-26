@@ -23,7 +23,7 @@ class CreditOut(TypedDict):
 
 class MediaFilters(PageParams):
     q: SearchText | None = None
-    sort: Literal["-createdAt", "filename"] = "-createdAt"
+    sort: Literal["createdAt", "-createdAt", "filename", "-filename"] = "-createdAt"
     unused: bool = False
 
 

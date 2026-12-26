@@ -58,13 +58,19 @@ def _in_utc(value: datetime) -> datetime:
 Moment = Annotated[AwareDatetime, BeforeValidator(_written_out), AfterValidator(_in_utc)]
 
 
+# Characters that reorder the text around them, so it reads as something else.
+BIDI_CONTROLS = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
 def plain_line(minimum: int) -> AfterValidator:
     """One line of text with at least `minimum` visible characters. Joiners stay allowed:
     Devanagari names use them."""
 
     def check(value: str) -> str:
         categories = [unicodedata.category(char) for char in value]
-        if any(category in {"Cc", "Cs", "Zl", "Zp"} for category in categories):
+        if any(category in {"Cc", "Cs", "Zl", "Zp"} for category in categories) or (
+            not BIDI_CONTROLS.isdisjoint(value)
+        ):
             msg = "Line breaks and control characters are not allowed."
             raise ValueError(msg)
         if sum(category[0] not in "CZ" for category in categories) < minimum:

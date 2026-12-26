@@ -127,7 +127,7 @@ not in the sources; they were decided in §15 D1.
 | RL-04 | Counters are atomic (one Redis script or transaction per check), so parallel requests cannot pass the limit. | Your visitor auth request | **Done** (parallel tests) |
 | RL-05 | When patterns look automated, the backend answers **401** with `captchaRequired: true` and from then on needs a valid `captchaToken`. The provider is chosen with the frontend; until then the backend never sets `captchaRequired` (§15 D4). | API `Problem.captchaRequired`, `LoginRequest.captchaToken`, A§10 | To do |
 | RL-06 | Endpoints with a 429 in the contract: all of `/auth/*` except `logout`, `logout-all` and `GET`/`PATCH /auth/me`; all of `/admin/auth/*` up to `password`; `POST /bookings/quote`, `POST /bookings`, `POST /payments`, `POST /payments/{id}/return`; `POST /admin/media`. | API | Partial: `/auth/*` and the built `/admin/auth/*` done; the rest is to do with its module |
-| RL-07 | Visitor limits fail open when Redis is down (log and alert); admin limits fail closed (SA-11). | Your architecture request, CLAUDE.md (Redis is not the source of truth) | **Done** (tests) |
+| RL-07 | Visitor limits fail open when Redis is down (log and alert); admin sign-in limits fail closed (SA-11). The admin upload limit protects the processor, not a password, and fails open. | Your architecture request, CLAUDE.md (Redis is not the source of truth) | **Done** (tests) |
 
 ## 6. Access control and input
 

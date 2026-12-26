@@ -21,21 +21,28 @@ from pydantic import (
     field_validator,
 )
 
-from app.core.schemas import RequestModel, ResponseModel, plain_line
+from app.core.schemas import BIDI_CONTROLS, RequestModel, ResponseModel, SparseModel, plain_line
 
 _HTML = re.compile(r"<[a-zA-Z/!?]")
 _BAD_ESCAPE = re.compile(r"%(?![0-9A-Fa-f]{2})")
 _MAILTO = re.compile(r"mailto:[^\s@]+@[^\s@]+", re.IGNORECASE)
+# `&sol;` and `&#x2F;` are a slash to a Markdown renderer.
+_ENTITY = re.compile(r"&(?:#|[a-zA-Z][a-zA-Z0-9]*;)")
 _LINK_TARGET = re.compile(r"\]\(\s*([^)\s]*)")
-# Characters that reorder the text around them, so it reads as something else.
-_BIDI_CONTROLS = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+# The start of a line, also inside a list.
+_START = r"^[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*"
+_LIST = r"^[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)+"
 _NOT_ALLOWED_IN_RICH_TEXT = (
     (_HTML, "HTML is not allowed."),
     (re.compile(r"!\["), "Images are not allowed in text; use the image fields."),
-    (re.compile(r"^\s*(```|~~~)", re.MULTILINE), "Code blocks are not allowed."),
-    (re.compile(r"^\s{0,3}(#(?!#)|#{4,})", re.MULTILINE), "Use ## or ### for headings."),
-    (re.compile(r"^\s{0,3}>", re.MULTILINE), "Quotes are not allowed."),
-    (re.compile(r"^\s{0,3}\[[^\]\n]*\]:", re.MULTILINE), "Write links as [text](address)."),
+    (re.compile(r"`|" + _START + "~~~", re.MULTILINE), "Code is not allowed."),
+    (re.compile(r"~~"), "Struck-out text is not allowed."),
+    (re.compile(_START + r"(?:#(?!#)|#{4,})", re.MULTILINE), "Use ## or ### for headings."),
+    (re.compile(_LIST + r"#", re.MULTILINE), "Headings are not allowed in lists."),
+    (re.compile(r"^[ \t]*(?:=+|-{3,})[ \t]*$", re.MULTILINE), "Use ## or ### for headings."),
+    (re.compile(_START + r">", re.MULTILINE), "Quotes are not allowed."),
+    (re.compile(r"^[ \t]*\|", re.MULTILINE), "Tables are not allowed."),
+    (re.compile(r"\]:"), "Write links as [text](address)."),
 )
 
 
@@ -94,7 +101,7 @@ def _refuse_unless(check: Any, message: str) -> AfterValidator:
 
 def _check_block(value: str) -> str:
     for char in value:
-        if char in _BIDI_CONTROLS or (
+        if char in BIDI_CONTROLS or (
             char not in "\n\t" and unicodedata.category(char) in {"Cc", "Cs"}
         ):
             msg = "Control characters are not allowed."
@@ -114,7 +121,9 @@ def _check_rich_text(value: str) -> str:
         if pattern.search(value):
             raise ValueError(message)
     for target in _LINK_TARGET.findall(value):
-        if not (is_https_url(target) or is_internal_path(target) or _MAILTO.fullmatch(target)):
+        if _ENTITY.search(target) or not (
+            is_https_url(target) or is_internal_path(target) or _MAILTO.fullmatch(target)
+        ):
             msg = "Links must be https://, mailto: or a path on this site."
             raise ValueError(msg)
     return value
@@ -228,7 +237,7 @@ class ImageRefIn(RequestModel):
     alt: Annotated[str, plain_text(5, 200)]
 
 
-class SeoIn(RequestModel):
+class SeoIn(SparseModel, RequestModel):
     title: Annotated[str, plain_text(0, 60)] | None = None
     description: Annotated[str, plain_text(0, 160)] | None = None
     og_image_id: UUID | None = None

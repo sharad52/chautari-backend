@@ -8,9 +8,11 @@ from sqlalchemy import delete, exists, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.pagination import has_words
+from app.core.pagination import has_words, ordering
 from app.modules.media.models import Media, MediaUse
 from app.modules.media.schemas import MediaFilters
+
+SORTS = {"createdAt": (Media.created_at,), "filename": (func.lower(Media.filename),)}
 
 
 class MediaRepository:
@@ -49,15 +51,10 @@ class MediaRepository:
         )
         if not total or filters.offset >= total:
             return [], total or 0
-        order = (
-            (func.lower(Media.filename), Media.id)
-            if filters.sort == "filename"
-            else (Media.created_at.desc(), Media.id.desc())
-        )
         rows = await self.session.scalars(
             select(Media)
             .where(*conditions)
-            .order_by(*order)
+            .order_by(*ordering(filters.sort, SORTS), Media.id)
             .limit(filters.page_size)
             .offset(filters.offset)
         )

@@ -8,12 +8,11 @@ Runs in a thread: a large photo takes seconds.
 
 import base64
 import io
-import struct
 import warnings
 from dataclasses import dataclass
 from typing import Any
 
-from PIL import Image, ImageCms, ImageOps
+from PIL import Image, ImageCms
 
 MIN_SIDE = 400
 MAX_SIDE = 8000
@@ -32,19 +31,17 @@ FORMATS = {
     "WEBP": ("WEBP", "image/webp", "webp"),
     "AVIF": ("AVIF", "image/avif", "avif"),
 }
-# What Pillow raises for damaged or hostile files.
-_UNREADABLE = (
-    OSError,
-    SyntaxError,
-    ValueError,
-    EOFError,
-    IndexError,
-    KeyError,
-    TypeError,
-    struct.error,
-    Image.DecompressionBombError,
-    Image.DecompressionBombWarning,
-)
+# How a camera was held (EXIF tag 274) -> what puts the photo upright.
+_ORIENTATION = 0x0112
+_TURNS = {
+    2: Image.Transpose.FLIP_LEFT_RIGHT,
+    3: Image.Transpose.ROTATE_180,
+    4: Image.Transpose.FLIP_TOP_BOTTOM,
+    5: Image.Transpose.TRANSPOSE,
+    6: Image.Transpose.ROTATE_270,
+    7: Image.Transpose.TRANSVERSE,
+    8: Image.Transpose.ROTATE_90,
+}
 
 
 class BadImageError(Exception):
@@ -78,15 +75,39 @@ def _to_srgb(image: Image.Image, mode: str) -> Image.Image:
                 return converted
     if image.mode.startswith("I;16"):  # 16-bit grey: a plain convert would cut it off at 255
         image = image.point(lambda value: value * (1 / 256)).convert("L")
-    return image.convert(mode)
+    return image if image.mode == mode else image.convert(mode)
+
+
+def _turn(image: Image.Image) -> Image.Transpose | None:
+    """Only this one tag: cameras write all sorts of nonsense in the others."""
+    try:
+        return _TURNS.get(image.getexif().get(_ORIENTATION, 1))
+    except Exception:  # noqa: BLE001  # unreadable photo data: take the photo as it is
+        return None
+
+
+def _load_small(image: Image.Image) -> None:
+    """Decode. A large JPEG is read at half size, which takes a quarter of the memory."""
+    factor = STORED_SIDE / max(image.size)
+    if factor < 1:
+        image.draft(None, (int(image.width * factor), int(image.height * factor)))
+    image.load()
 
 
 def _clean(image: Image.Image) -> Image.Image:
     """Upright, in sRGB, not larger than needed, and holding nothing but pixels."""
     see_through = "A" in image.getbands() or "transparency" in image.info
-    upright = ImageOps.exif_transpose(image)
-    pixels = _to_srgb(upright, "RGBA" if see_through else "RGB")
-    pixels.thumbnail((STORED_SIDE, STORED_SIDE), Image.Resampling.LANCZOS)  # never enlarges
+    mode = "RGBA" if see_through else "RGB"
+    turn = _turn(image)
+    if image.mode in {"1", "P", "PA", "LA", "La", "RGBa"}:  # cannot be made smaller well
+        image = image.convert(mode)
+    # First smaller, then the rest: a full-size copy takes 120 to 160 MB.
+    if not image.mode.startswith("I;16"):
+        image.thumbnail((STORED_SIDE, STORED_SIDE), Image.Resampling.LANCZOS)  # never enlarges
+    pixels = _to_srgb(image, mode)
+    pixels.thumbnail((STORED_SIDE, STORED_SIDE), Image.Resampling.LANCZOS)
+    if turn is not None:
+        pixels = pixels.transpose(turn)
     pixels.info = {}
     return pixels
 
@@ -130,19 +151,21 @@ def process(data: bytes) -> ProcessedImage:
         with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP", "AVIF")) as image:
             fmt, mime_type, extension = FORMATS[image.format or ""]
             _check(image)
-            image.load()
+            _load_small(image)
             clean = _clean(image)
-        return ProcessedImage(
-            data=_encoded(clean, fmt),
-            mime_type=mime_type,
-            extension=extension,
-            width=clean.width,
-            height=clean.height,
-            blur_data_url=_preview(clean),
-        )
-    except _UNREADABLE as error:
+    except (BadImageError, MemoryError):
+        raise
+    except Exception as error:  # a damaged file can make a decoder raise almost anything
         msg = "Use a JPEG, PNG, WebP or AVIF image."
         raise BadImageError(msg) from error
+    return ProcessedImage(
+        data=_encoded(clean, fmt),
+        mime_type=mime_type,
+        extension=extension,
+        width=clean.width,
+        height=clean.height,
+        blur_data_url=_preview(clean),
+    )
 
 
 # Between 89 and 179 megapixels Pillow only warns. Treat that as unreadable too.
