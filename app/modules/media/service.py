@@ -6,7 +6,7 @@ import hashlib
 import re
 import secrets
 from collections import defaultdict
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from http import HTTPStatus
 from typing import Any
 from uuid import UUID
@@ -65,6 +65,19 @@ def _shown_name(filename: str) -> str:
     """A tidy version of the uploaded name, for the library only."""
     name = re.split(r"[/\\]", filename)[-1]
     return re.sub(r"[^\w.-]+", "-", name, flags=re.ASCII)[:120] or "image"
+
+
+def image_ids(refs: Iterable[Mapping[str, Any] | None]) -> set[UUID]:
+    """The images that stored `{mediaId, alt}` fields name."""
+    return {UUID(ref["mediaId"]) for ref in refs if ref}
+
+
+def public_image(
+    images: Mapping[UUID, PublicImageOut], ref: Mapping[str, Any] | None
+) -> PublicImageOut | None:
+    """The image of such a field, with the text chosen where it is used."""
+    image = images.get(UUID(ref["mediaId"])) if ref else None
+    return image.model_copy(update={"alt": ref["alt"]}) if image and ref else None
 
 
 class MediaUses:

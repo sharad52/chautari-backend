@@ -17,7 +17,6 @@ from app.modules.catalog.models import (
     PackageGuide,
     Route,
 )
-from app.modules.catalog.prices import from_price
 from app.modules.catalog.repository import CatalogRepository
 from app.modules.catalog.schemas import (
     AdminDestinationOut,
@@ -97,13 +96,13 @@ class DestinationService(ContentService[Destination, AdminDestinationOut]):
 
     async def out(self, items: list[Destination]) -> list[AdminDestinationOut]:
         ids = [item.id for item in items]
-        prices = await self.catalog.published_prices(ids)
+        prices = await self.catalog.from_prices(ids)
         counts = await self.catalog.package_counts(ids)
         return [
             shown(
                 AdminDestinationOut,
                 item,
-                from_price=from_price(prices.get(item.id, [])),
+                from_price=prices.get(item.id),
                 package_count=counts.get(item.id, 0),
                 booking_count=0,
             )

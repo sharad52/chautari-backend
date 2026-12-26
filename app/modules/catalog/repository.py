@@ -1,21 +1,35 @@
 """Catalogue queries beyond what every content table has."""
 
-from collections import defaultdict
 from collections.abc import Collection
 from datetime import date
-from typing import NamedTuple
+from typing import Any, NamedTuple
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.models import Departure, Package, Route
-from app.modules.catalog.prices import Price
 
 
 class RouteFacts(NamedTuple):
     destination_id: UUID
     days: int
+
+
+def from_prices() -> Select[UUID, str, int]:
+    """The "from" price of each destination, as src/lib/money.ts picks it: the cheapest in
+    the currency most of its packages use. Nothing is ever converted. NPR wins a tie, and
+    comes first in the alphabet as well."""
+    currency = Package.price_currency.label("currency")
+    return (
+        select(Package.destination_id, currency, func.min(Package.price_amount).label("amount"))
+        .join(Route, Package.route_id == Route.id)
+        .where(Package.status == "published", Route.status == "published")
+        .group_by(Package.destination_id, Package.price_currency)
+        .ext(distinct_on(Package.destination_id))
+        .order_by(Package.destination_id, func.count().desc(), Package.price_currency)
+    )
 
 
 class CatalogRepository:
@@ -34,16 +48,11 @@ class CatalogRepository:
         ).one_or_none()
         return None if row is None else RouteFacts(row[0], row[1])
 
-    async def published_prices(self, destination_ids: Collection[UUID]) -> dict[UUID, list[Price]]:
-        rows = await self.session.execute(
-            select(Package.destination_id, Package.price_amount, Package.price_currency).where(
-                Package.destination_id.in_(destination_ids), Package.status == "published"
-            )
-        )
-        prices: dict[UUID, list[Price]] = defaultdict(list)
-        for destination_id, amount, currency in rows:
-            prices[destination_id].append(Price(amount, currency))
-        return prices
+    async def from_prices(self, destination_ids: Collection[UUID]) -> dict[UUID, dict[str, Any]]:
+        """Without those that have no package to show a price of."""
+        query = from_prices().where(Package.destination_id.in_(destination_ids))
+        rows = await self.session.execute(query)
+        return {row[0]: {"amount": row[2], "currency": row[1]} for row in rows}
 
     async def package_counts(self, destination_ids: Collection[UUID]) -> dict[UUID, int]:
         rows = await self.session.execute(

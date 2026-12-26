@@ -1,12 +1,14 @@
 """Queries and bodies every content type has."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel
 
 from app.core.content import ContentStatus
 from app.core.pagination import PageParams, SearchText
+from app.core.schemas import ResponseModel
 
 
 class ContentFilters(PageParams):
@@ -23,3 +25,10 @@ def stored(value: Any) -> Any:
     if isinstance(value, Sequence) and not isinstance(value, str):
         return [stored(item) for item in value]
     return value
+
+
+class AddressOut(ResponseModel):
+    """One line of the sitemap."""
+
+    slug: str
+    updated_at: datetime

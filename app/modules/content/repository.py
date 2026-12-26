@@ -4,7 +4,7 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, delete, func, select
+from sqlalchemy import ColumnElement, Select, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
@@ -14,6 +14,11 @@ from app.modules.content.models import OldSlug
 
 # Any number no other advisory lock uses.
 _CONTENT_CHANGES = 20_261_226
+
+
+def had_slug(entity: str, slug: str) -> Select[UUID]:
+    """The id of the item that had this address before."""
+    return select(OldSlug.entity_id).where(OldSlug.entity_type == entity, OldSlug.slug == slug)
 
 
 class ContentRepository[Model: ContentColumns]:

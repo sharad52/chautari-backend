@@ -9,6 +9,7 @@ from pydantic import Field
 from app.core.content import AdminMetaOut
 from app.core.dates import DateOnly
 from app.core.fields import (
+    Currency,
     DaysRange,
     GroupSize,
     ImageRefIn,
@@ -23,9 +24,11 @@ from app.core.fields import (
     rich_text,
     unique,
 )
-from app.core.pagination import PageMetaOut
+from app.core.pagination import PageMetaOut, PageParams, SearchText
 from app.core.schemas import Email, RequestModel, ResponseModel, SparseModel
 from app.modules.content.schemas import ContentFilters
+from app.modules.media.schemas import PublicImageOut
+from app.modules.site.schemas import RegionOut
 
 Difficulty = Literal["easy", "moderate", "challenging", "strenuous"]
 Season = Literal["spring", "summer", "autumn", "winter"]
@@ -292,3 +295,138 @@ class AdminDepartureOut(ResponseModel):
     seats_left: int
     status: DepartureStatus
     version: int
+
+
+# ---- as visitors see it: only the fields listed here ever leave (AC-05, AC-06)
+
+
+class PublicDepartureOut(ResponseModel):
+    id: UUID
+    package_id: UUID
+    start_date: date
+    seats_total: int
+    seats_left: int
+    # A closed date shows as sold out.
+    status: Literal["open", "sold_out", "cancelled"]
+
+
+class PublicDestinationOut(ResponseModel):
+    id: UUID
+    slug: str
+    name: str
+    region_id: UUID
+    summary: str
+    description: str
+    difficulty: Difficulty
+    typical_days: DaysRange
+    max_altitude_m: int
+    best_seasons: list[Season]
+    permits: list[str]
+    start_point: str
+    end_point: str
+    # The days of the reference route.
+    route: list[RouteDayIn]
+    cover_image: PublicImageOut | None
+    gallery: list[PublicImageOut]
+    from_price: MoneyOut | None
+    popularity: int
+    seo: SeoIn
+
+
+class PublicGuideOut(ResponseModel):
+    """Without the licence number and contact, which are for the admin."""
+
+    id: UUID
+    slug: str
+    name: str
+    photo: PublicImageOut | None
+    bio: str
+    languages: list[str]
+    years_experience: int
+    destination_ids: list[UUID]
+    availability: Availability
+    availability_note: str
+
+
+class PublicPackageOut(ResponseModel):
+    id: UUID
+    slug: str
+    title: str
+    destination_id: UUID
+    route_id: UUID
+    guide_ids: list[UUID]
+    duration_days: int
+    price_per_person: MoneyOut
+    group_size: GroupSize
+    included: list[str]
+    not_included: list[str]
+    cancellation_policy: str
+    itinerary: list[RouteDayIn]
+    cover_image: PublicImageOut | None
+    seo: SeoIn
+    guides: list[PublicGuideOut]
+
+
+class PublicPackageSummaryOut(PublicPackageOut):
+    next_departure: PublicDepartureOut | None
+
+
+class PublicPackageDetailOut(PublicPackageOut):
+    destination: PublicDestinationOut
+    region: RegionOut
+    departures: list[PublicDepartureOut]
+
+
+class PublicDestinationDetailOut(PublicDestinationOut):
+    region: RegionOut
+    packages: list[PublicPackageSummaryOut]
+    guides: list[PublicGuideOut]
+
+
+class PublicGuideDetailOut(PublicGuideOut):
+    destinations: list[PublicDestinationOut]
+    packages: list[PublicPackageSummaryOut]
+
+
+class PublicDestinationPageOut(PageMetaOut):
+    items: list[PublicDestinationOut]
+
+
+class PublicPackagePageOut(PageMetaOut):
+    items: list[PublicPackageSummaryOut]
+
+
+class PublicGuidePageOut(PageMetaOut):
+    items: list[PublicGuideOut]
+
+
+TripDays = Annotated[int, Field(ge=1, le=60)]
+
+
+class PublicDestinationQuery(PageParams):
+    q: SearchText | None = None
+    sort: Literal["popular", "price-asc", "price-desc", "days-asc", "days-desc", "name"] = "popular"
+    region: Slug | None = None
+    difficulty: Difficulty | None = None
+    min_days: TripDays | None = None
+    max_days: TripDays | None = None
+    # In minor units, as the frontend sends it, and only compared with prices in `currency`.
+    budget_max: Annotated[int, Field(ge=1)] | None = None
+    currency: Currency = "USD"
+
+
+class PublicPackageQuery(PageParams):
+    q: SearchText | None = None
+    # The contract says "next-departure", the frontend sends "departure".
+    sort: Literal["next-departure", "departure", "price-asc", "price-desc", "days-asc", "title"] = (
+        "next-departure"
+    )
+    destination: Slug | None = None
+    region: Slug | None = None
+
+
+class PublicGuideQuery(PageParams):
+    q: SearchText | None = None
+    sort: Literal["name", "-yearsExperience"] = "name"
+    destination: Slug | None = None
+    language: Language | None = None

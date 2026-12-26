@@ -1,6 +1,26 @@
 {
   "components": {
     "schemas": {
+      "AddressOut": {
+        "description": "One line of the sitemap.",
+        "properties": {
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "updatedAt"
+        ],
+        "title": "AddressOut",
+        "type": "object"
+      },
       "AdminDepartureOut": {
         "properties": {
           "id": {
@@ -4270,6 +4290,629 @@
         "title": "ProfileUpdateIn",
         "type": "object"
       },
+      "PublicDepartureOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "packageId": {
+            "format": "uuid",
+            "title": "Packageid",
+            "type": "string"
+          },
+          "seatsLeft": {
+            "title": "Seatsleft",
+            "type": "integer"
+          },
+          "seatsTotal": {
+            "title": "Seatstotal",
+            "type": "integer"
+          },
+          "startDate": {
+            "format": "date",
+            "title": "Startdate",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "sold_out",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "packageId",
+          "startDate",
+          "seatsTotal",
+          "seatsLeft",
+          "status"
+        ],
+        "title": "PublicDepartureOut",
+        "type": "object"
+      },
+      "PublicDestinationDetailOut": {
+        "properties": {
+          "bestSeasons": {
+            "items": {
+              "enum": [
+                "spring",
+                "summer",
+                "autumn",
+                "winter"
+              ],
+              "type": "string"
+            },
+            "title": "Bestseasons",
+            "type": "array"
+          },
+          "coverImage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicImageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "difficulty": {
+            "enum": [
+              "easy",
+              "moderate",
+              "challenging",
+              "strenuous"
+            ],
+            "title": "Difficulty",
+            "type": "string"
+          },
+          "endPoint": {
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "fromPrice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gallery": {
+            "items": {
+              "$ref": "#/components/schemas/PublicImageOut"
+            },
+            "title": "Gallery",
+            "type": "array"
+          },
+          "guides": {
+            "items": {
+              "$ref": "#/components/schemas/PublicGuideOut"
+            },
+            "title": "Guides",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "maxAltitudeM": {
+            "title": "Maxaltitudem",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "packages": {
+            "items": {
+              "$ref": "#/components/schemas/PublicPackageSummaryOut"
+            },
+            "title": "Packages",
+            "type": "array"
+          },
+          "permits": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permits",
+            "type": "array"
+          },
+          "popularity": {
+            "title": "Popularity",
+            "type": "integer"
+          },
+          "region": {
+            "$ref": "#/components/schemas/RegionOut"
+          },
+          "regionId": {
+            "format": "uuid",
+            "title": "Regionid",
+            "type": "string"
+          },
+          "route": {
+            "items": {
+              "$ref": "#/components/schemas/RouteDayIn-Output"
+            },
+            "title": "Route",
+            "type": "array"
+          },
+          "seo": {
+            "$ref": "#/components/schemas/SeoIn"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "startPoint": {
+            "title": "Startpoint",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "typicalDays": {
+            "$ref": "#/components/schemas/DaysRange"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "regionId",
+          "summary",
+          "description",
+          "difficulty",
+          "typicalDays",
+          "maxAltitudeM",
+          "bestSeasons",
+          "permits",
+          "startPoint",
+          "endPoint",
+          "route",
+          "coverImage",
+          "gallery",
+          "fromPrice",
+          "popularity",
+          "seo",
+          "region",
+          "packages",
+          "guides"
+        ],
+        "title": "PublicDestinationDetailOut",
+        "type": "object"
+      },
+      "PublicDestinationOut": {
+        "properties": {
+          "bestSeasons": {
+            "items": {
+              "enum": [
+                "spring",
+                "summer",
+                "autumn",
+                "winter"
+              ],
+              "type": "string"
+            },
+            "title": "Bestseasons",
+            "type": "array"
+          },
+          "coverImage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicImageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "difficulty": {
+            "enum": [
+              "easy",
+              "moderate",
+              "challenging",
+              "strenuous"
+            ],
+            "title": "Difficulty",
+            "type": "string"
+          },
+          "endPoint": {
+            "title": "Endpoint",
+            "type": "string"
+          },
+          "fromPrice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gallery": {
+            "items": {
+              "$ref": "#/components/schemas/PublicImageOut"
+            },
+            "title": "Gallery",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "maxAltitudeM": {
+            "title": "Maxaltitudem",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "permits": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permits",
+            "type": "array"
+          },
+          "popularity": {
+            "title": "Popularity",
+            "type": "integer"
+          },
+          "regionId": {
+            "format": "uuid",
+            "title": "Regionid",
+            "type": "string"
+          },
+          "route": {
+            "items": {
+              "$ref": "#/components/schemas/RouteDayIn-Output"
+            },
+            "title": "Route",
+            "type": "array"
+          },
+          "seo": {
+            "$ref": "#/components/schemas/SeoIn"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "startPoint": {
+            "title": "Startpoint",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "typicalDays": {
+            "$ref": "#/components/schemas/DaysRange"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "regionId",
+          "summary",
+          "description",
+          "difficulty",
+          "typicalDays",
+          "maxAltitudeM",
+          "bestSeasons",
+          "permits",
+          "startPoint",
+          "endPoint",
+          "route",
+          "coverImage",
+          "gallery",
+          "fromPrice",
+          "popularity",
+          "seo"
+        ],
+        "title": "PublicDestinationOut",
+        "type": "object"
+      },
+      "PublicDestinationPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicDestinationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pageSize": {
+            "title": "Pagesize",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totalPages": {
+            "title": "Totalpages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "totalPages",
+          "items"
+        ],
+        "title": "PublicDestinationPageOut",
+        "type": "object"
+      },
+      "PublicFaqOut": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "booking",
+              "payment",
+              "trekking",
+              "safety",
+              "other"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "answer",
+          "category"
+        ],
+        "title": "PublicFaqOut",
+        "type": "object"
+      },
+      "PublicGuideDetailOut": {
+        "properties": {
+          "availability": {
+            "enum": [
+              "available",
+              "limited",
+              "unavailable"
+            ],
+            "title": "Availability",
+            "type": "string"
+          },
+          "availabilityNote": {
+            "title": "Availabilitynote",
+            "type": "string"
+          },
+          "bio": {
+            "title": "Bio",
+            "type": "string"
+          },
+          "destinationIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Destinationids",
+            "type": "array"
+          },
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/PublicDestinationOut"
+            },
+            "title": "Destinations",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "packages": {
+            "items": {
+              "$ref": "#/components/schemas/PublicPackageSummaryOut"
+            },
+            "title": "Packages",
+            "type": "array"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicImageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "yearsExperience": {
+            "title": "Yearsexperience",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "photo",
+          "bio",
+          "languages",
+          "yearsExperience",
+          "destinationIds",
+          "availability",
+          "availabilityNote",
+          "destinations",
+          "packages"
+        ],
+        "title": "PublicGuideDetailOut",
+        "type": "object"
+      },
+      "PublicGuideOut": {
+        "description": "Without the licence number and contact, which are for the admin.",
+        "properties": {
+          "availability": {
+            "enum": [
+              "available",
+              "limited",
+              "unavailable"
+            ],
+            "title": "Availability",
+            "type": "string"
+          },
+          "availabilityNote": {
+            "title": "Availabilitynote",
+            "type": "string"
+          },
+          "bio": {
+            "title": "Bio",
+            "type": "string"
+          },
+          "destinationIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Destinationids",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Languages",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicImageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "yearsExperience": {
+            "title": "Yearsexperience",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "photo",
+          "bio",
+          "languages",
+          "yearsExperience",
+          "destinationIds",
+          "availability",
+          "availabilityNote"
+        ],
+        "title": "PublicGuideOut",
+        "type": "object"
+      },
+      "PublicGuidePageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicGuideOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pageSize": {
+            "title": "Pagesize",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totalPages": {
+            "title": "Totalpages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "totalPages",
+          "items"
+        ],
+        "title": "PublicGuidePageOut",
+        "type": "object"
+      },
       "PublicImageOut": {
         "properties": {
           "alt": {
@@ -4319,6 +4962,327 @@
           "credit"
         ],
         "title": "PublicImageOut",
+        "type": "object"
+      },
+      "PublicPackageDetailOut": {
+        "properties": {
+          "cancellationPolicy": {
+            "title": "Cancellationpolicy",
+            "type": "string"
+          },
+          "coverImage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicImageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "departures": {
+            "items": {
+              "$ref": "#/components/schemas/PublicDepartureOut"
+            },
+            "title": "Departures",
+            "type": "array"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/PublicDestinationOut"
+          },
+          "destinationId": {
+            "format": "uuid",
+            "title": "Destinationid",
+            "type": "string"
+          },
+          "durationDays": {
+            "title": "Durationdays",
+            "type": "integer"
+          },
+          "groupSize": {
+            "$ref": "#/components/schemas/GroupSize"
+          },
+          "guideIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Guideids",
+            "type": "array"
+          },
+          "guides": {
+            "items": {
+              "$ref": "#/components/schemas/PublicGuideOut"
+            },
+            "title": "Guides",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "included": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Included",
+            "type": "array"
+          },
+          "itinerary": {
+            "items": {
+              "$ref": "#/components/schemas/RouteDayIn-Output"
+            },
+            "title": "Itinerary",
+            "type": "array"
+          },
+          "notIncluded": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notincluded",
+            "type": "array"
+          },
+          "pricePerPerson": {
+            "$ref": "#/components/schemas/MoneyOut"
+          },
+          "region": {
+            "$ref": "#/components/schemas/RegionOut"
+          },
+          "routeId": {
+            "format": "uuid",
+            "title": "Routeid",
+            "type": "string"
+          },
+          "seo": {
+            "$ref": "#/components/schemas/SeoIn"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "destinationId",
+          "routeId",
+          "guideIds",
+          "durationDays",
+          "pricePerPerson",
+          "groupSize",
+          "included",
+          "notIncluded",
+          "cancellationPolicy",
+          "itinerary",
+          "coverImage",
+          "seo",
+          "guides",
+          "destination",
+          "region",
+          "departures"
+        ],
+        "title": "PublicPackageDetailOut",
+        "type": "object"
+      },
+      "PublicPackagePageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicPackageSummaryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pageSize": {
+            "title": "Pagesize",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totalPages": {
+            "title": "Totalpages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "totalPages",
+          "items"
+        ],
+        "title": "PublicPackagePageOut",
+        "type": "object"
+      },
+      "PublicPackageSummaryOut": {
+        "properties": {
+          "cancellationPolicy": {
+            "title": "Cancellationpolicy",
+            "type": "string"
+          },
+          "coverImage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicImageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "destinationId": {
+            "format": "uuid",
+            "title": "Destinationid",
+            "type": "string"
+          },
+          "durationDays": {
+            "title": "Durationdays",
+            "type": "integer"
+          },
+          "groupSize": {
+            "$ref": "#/components/schemas/GroupSize"
+          },
+          "guideIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Guideids",
+            "type": "array"
+          },
+          "guides": {
+            "items": {
+              "$ref": "#/components/schemas/PublicGuideOut"
+            },
+            "title": "Guides",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "included": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Included",
+            "type": "array"
+          },
+          "itinerary": {
+            "items": {
+              "$ref": "#/components/schemas/RouteDayIn-Output"
+            },
+            "title": "Itinerary",
+            "type": "array"
+          },
+          "nextDeparture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicDepartureOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notIncluded": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notincluded",
+            "type": "array"
+          },
+          "pricePerPerson": {
+            "$ref": "#/components/schemas/MoneyOut"
+          },
+          "routeId": {
+            "format": "uuid",
+            "title": "Routeid",
+            "type": "string"
+          },
+          "seo": {
+            "$ref": "#/components/schemas/SeoIn"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "destinationId",
+          "routeId",
+          "guideIds",
+          "durationDays",
+          "pricePerPerson",
+          "groupSize",
+          "included",
+          "notIncluded",
+          "cancellationPolicy",
+          "itinerary",
+          "coverImage",
+          "seo",
+          "guides",
+          "nextDeparture"
+        ],
+        "title": "PublicPackageSummaryOut",
+        "type": "object"
+      },
+      "PublicPageOut": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "seo": {
+            "$ref": "#/components/schemas/SeoIn"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "summary",
+          "body",
+          "seo",
+          "updatedAt"
+        ],
+        "title": "PublicPageOut",
         "type": "object"
       },
       "PublicSectionOut": {
@@ -4469,6 +5433,111 @@
           "defaultSeo"
         ],
         "title": "PublicSiteSettingsOut",
+        "type": "object"
+      },
+      "PublicTestimonialOut": {
+        "properties": {
+          "authorCountry": {
+            "title": "Authorcountry",
+            "type": "string"
+          },
+          "authorName": {
+            "title": "Authorname",
+            "type": "string"
+          },
+          "destinationSlug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destinationslug"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "photo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicImageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "tripMonth": {
+            "title": "Tripmonth",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "authorName",
+          "authorCountry",
+          "quote",
+          "rating",
+          "tripMonth",
+          "destinationSlug",
+          "photo"
+        ],
+        "title": "PublicTestimonialOut",
+        "type": "object"
+      },
+      "PublicTestimonialPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicTestimonialOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pageSize": {
+            "title": "Pagesize",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totalPages": {
+            "title": "Totalpages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "totalPages",
+          "items"
+        ],
+        "title": "PublicTestimonialPageOut",
         "type": "object"
       },
       "ReauthIn": {
@@ -5287,6 +6356,46 @@
           "version"
         ],
         "title": "SiteSettingsIn",
+        "type": "object"
+      },
+      "SitemapOut": {
+        "properties": {
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/AddressOut"
+            },
+            "title": "Destinations",
+            "type": "array"
+          },
+          "guides": {
+            "items": {
+              "$ref": "#/components/schemas/AddressOut"
+            },
+            "title": "Guides",
+            "type": "array"
+          },
+          "packages": {
+            "items": {
+              "$ref": "#/components/schemas/AddressOut"
+            },
+            "title": "Packages",
+            "type": "array"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/AddressOut"
+            },
+            "title": "Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "destinations",
+          "packages",
+          "guides",
+          "pages"
+        ],
+        "title": "SitemapOut",
         "type": "object"
       },
       "SocialIn": {
@@ -10144,6 +11253,485 @@
         ]
       }
     },
+    "/api/v1/public/destinations": {
+      "get": {
+        "operationId": "public_destinations_api_v1_public_destinations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Pagesize",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "popular",
+              "enum": [
+                "popular",
+                "price-asc",
+                "price-desc",
+                "days-asc",
+                "days-desc",
+                "name"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 3,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Region"
+            }
+          },
+          {
+            "in": "query",
+            "name": "difficulty",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "easy",
+                    "moderate",
+                    "challenging",
+                    "strenuous"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Difficulty"
+            }
+          },
+          {
+            "in": "query",
+            "name": "minDays",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 60,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mindays"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxDays",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 60,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Maxdays"
+            }
+          },
+          {
+            "in": "query",
+            "name": "budgetMax",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Budgetmax"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "default": "USD",
+              "enum": [
+                "NPR",
+                "USD"
+              ],
+              "title": "Currency",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicDestinationPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Destinations",
+        "tags": [
+          "public content"
+        ]
+      }
+    },
+    "/api/v1/public/destinations/{slug}": {
+      "get": {
+        "operationId": "public_destination_api_v1_public_destinations__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicDestinationDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Destination",
+        "tags": [
+          "public content"
+        ]
+      }
+    },
+    "/api/v1/public/faqs": {
+      "get": {
+        "operationId": "public_faqs_api_v1_public_faqs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "general",
+              "enum": [
+                "general",
+                "destination",
+                "package"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "slug",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 3,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Slug"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PublicFaqOut"
+                  },
+                  "title": "Response Public Faqs Api V1 Public Faqs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Faqs",
+        "tags": [
+          "public content"
+        ]
+      }
+    },
+    "/api/v1/public/guides": {
+      "get": {
+        "operationId": "public_guides_api_v1_public_guides_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Pagesize",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "name",
+              "enum": [
+                "name",
+                "-yearsExperience"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "destination",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 3,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Destination"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z]{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicGuidePageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Guides",
+        "tags": [
+          "public content"
+        ]
+      }
+    },
+    "/api/v1/public/guides/{slug}": {
+      "get": {
+        "operationId": "public_guide_api_v1_public_guides__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicGuideDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Guide",
+        "tags": [
+          "public content"
+        ]
+      }
+    },
     "/api/v1/public/homepage": {
       "get": {
         "operationId": "public_homepage_api_v1_public_homepage_get",
@@ -10164,6 +11752,220 @@
           }
         },
         "summary": "Public Homepage",
+        "tags": [
+          "public content"
+        ]
+      }
+    },
+    "/api/v1/public/packages": {
+      "get": {
+        "operationId": "public_packages_api_v1_public_packages_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Pagesize",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "next-departure",
+              "enum": [
+                "next-departure",
+                "departure",
+                "price-asc",
+                "price-desc",
+                "days-asc",
+                "title"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "destination",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 3,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Destination"
+            }
+          },
+          {
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 3,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Region"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPackagePageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Packages",
+        "tags": [
+          "public content"
+        ]
+      }
+    },
+    "/api/v1/public/packages/{slug}": {
+      "get": {
+        "operationId": "public_package_api_v1_public_packages__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPackageDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Package",
+        "tags": [
+          "public content"
+        ]
+      }
+    },
+    "/api/v1/public/pages/{slug}": {
+      "get": {
+        "operationId": "public_page_api_v1_public_pages__slug__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Page",
         "tags": [
           "public content"
         ]
@@ -10210,6 +12012,102 @@
           }
         },
         "summary": "Public Site Settings",
+        "tags": [
+          "public content"
+        ]
+      }
+    },
+    "/api/v1/public/sitemap": {
+      "get": {
+        "operationId": "public_sitemap_api_v1_public_sitemap_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SitemapOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Public Sitemap",
+        "tags": [
+          "public content"
+        ]
+      }
+    },
+    "/api/v1/public/testimonials": {
+      "get": {
+        "operationId": "public_testimonials_api_v1_public_testimonials_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Pagesize",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "destination",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 3,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Destination"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTestimonialPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Public Testimonials",
         "tags": [
           "public content"
         ]

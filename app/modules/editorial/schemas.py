@@ -1,5 +1,6 @@
 """Bodies for pages, FAQs and testimonials, matching docs/api/openapi.yaml."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -17,9 +18,10 @@ from app.core.fields import (
     plain_text,
     rich_text,
 )
-from app.core.pagination import PageMetaOut
-from app.core.schemas import RequestModel
-from app.modules.content.schemas import ContentFilters
+from app.core.pagination import PageMetaOut, PageParams
+from app.core.schemas import RequestModel, ResponseModel
+from app.modules.content.schemas import AddressOut, ContentFilters
+from app.modules.media.schemas import PublicImageOut
 
 # ---- pages
 
@@ -202,3 +204,54 @@ class AdminTestimonialPageOut(PageMetaOut):
 class TestimonialFilters(ContentFilters):
     sort: Literal["tripMonth", "-tripMonth", "updatedAt", "-updatedAt"] = "-updatedAt"
     destination_id: UUID | None = None
+
+
+# ---- as visitors see it
+
+
+class PublicPageOut(ResponseModel):
+    slug: str
+    title: str
+    summary: str
+    body: str
+    seo: SeoIn
+    updated_at: datetime
+
+
+class PublicFaqOut(ResponseModel):
+    id: UUID
+    question: str
+    answer: str
+    category: FaqCategory
+
+
+class PublicFaqQuery(RequestModel):
+    scope: Literal["general", "destination", "package"] = "general"
+    # Of the destination or package.
+    slug: Slug | None = None
+
+
+class PublicTestimonialOut(ResponseModel):
+    id: UUID
+    author_name: str
+    author_country: str
+    quote: str
+    rating: int | None
+    trip_month: str
+    destination_slug: str | None
+    photo: PublicImageOut | None
+
+
+class PublicTestimonialPageOut(PageMetaOut):
+    items: list[PublicTestimonialOut]
+
+
+class PublicTestimonialQuery(PageParams):
+    destination: Slug | None = None
+
+
+class SitemapOut(ResponseModel):
+    destinations: list[AddressOut]
+    packages: list[AddressOut]
+    guides: list[AddressOut]
+    pages: list[AddressOut]
