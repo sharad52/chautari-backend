@@ -123,6 +123,11 @@ class AdminSessionService:
             and self.clock.now() < self.idle_expires_at(session)
         )
 
+    async def open_of(self, admin_id: UUID) -> list[AdminSession]:
+        now = self.clock.now()
+        idle_since = now - timedelta(minutes=self.settings.admin_idle_minutes)
+        return await self.repo.open_sessions(admin_id, now=now, idle_since=idle_since)
+
     async def authenticate(self, access_token: str) -> CurrentAdmin:
         """The admin this access token signs in. Counts as activity."""
         if access_token.startswith(TokenPrefix.VISITOR_ACCESS.value):

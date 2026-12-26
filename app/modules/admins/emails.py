@@ -17,6 +17,7 @@ MFA_RESET = "admin.mfa_reset"
 FAILED_SIGN_INS = "admin.failed_sign_ins"
 MFA_ENROLLED = "admin.mfa_enrolled"
 RECOVERY_CODE_USED = "admin.recovery_code_used"
+NEW_RECOVERY_CODES = "admin.new_recovery_codes"
 NEW_DEVICE = "admin.new_device"
 
 NOTICES = {
@@ -41,6 +42,10 @@ NOTICES = {
     RECOVERY_CODE_USED: (
         "A recovery code was used",
         "Your admin account was signed in to with a recovery code. That code no longer works.",
+    ),
+    NEW_RECOVERY_CODES: (
+        "New recovery codes for your admin account",
+        "New recovery codes were made for your admin account. The old ones no longer work.",
     ),
     FAILED_SIGN_INS: (
         "Failed sign-ins to your admin account",

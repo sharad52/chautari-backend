@@ -1,6 +1,8 @@
 """What signing in and "My security" share: audit entries, failure alerts and codes."""
 
+import secrets
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Literal
 
 from saq import Queue
@@ -26,6 +28,14 @@ from app.modules.admins.models import AdminUser
 from app.modules.admins.repository import AdminRepository
 from app.modules.admins.sessions import AdminSessionService
 from app.modules.audit.service import SYSTEM, Actor, AuditService, Change
+
+RECOVERY_CODES = 10
+RECOVERY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ23456789"
+
+
+def new_recovery_code() -> str:
+    letters = "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(10))
+    return f"{letters[:5]}-{letters[5:]}"
 
 
 def actor_of(admin: AdminUser) -> Actor:
@@ -93,6 +103,14 @@ class AdminActions:
 
     def _recovery_hash(self, code: str) -> bytes:
         return keyed_hash(self.settings.session_token_key, "recovery", code)
+
+    async def _replace_recovery_codes(self, admin: AdminUser, now: datetime) -> list[str]:
+        """Ten new codes, to show once. The caller holds the lock on the admin."""
+        codes = [new_recovery_code() for _ in range(RECOVERY_CODES)]
+        await self.repo.delete_recovery_codes(admin.id)
+        hashes = [self._recovery_hash(code) for code in codes]
+        await self.repo.add_recovery_codes(admin.id, hashes, now)
+        return codes
 
     async def _count_code(
         self, admin: AdminUser, meta: RequestMeta, *, recovery: bool = False

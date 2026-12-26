@@ -2,6 +2,7 @@
 recovery codes (F§13, SS-09, SS-10, SS-12, SA-06)."""
 
 import asyncio
+import re
 from typing import Any
 
 import httpx
@@ -10,7 +11,14 @@ from sqlalchemy import text
 
 from app.modules.admins.accounts import AdminAccountService
 from tests.helpers import captured_logs
-from tests.integration.conftest import ADMIN_EMAIL, ADMIN_PASSWORD, Api, EnrolledAdmin
+from tests.integration.conftest import (
+    ADMIN_EMAIL,
+    ADMIN_PASSWORD,
+    Api,
+    EnrolledAdmin,
+    admin_challenge,
+    enrol_admin,
+)
 from tests.integration.test_admin_sessions import (
     AUTH,
     last_audit,
@@ -168,3 +176,173 @@ async def test_passwords_are_not_logged_or_recorded(
     everything = f"{logs} {entries} {sent}"
     for secret in (ADMIN_PASSWORD, NEW_PASSWORD, "not the right one", ADMIN_EMAIL):
         assert secret not in everything
+
+
+def bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def sessions(api: Api, token: str) -> list[dict[str, Any]]:
+    found = await api.client.get(f"{AUTH}/sessions", headers=bearer(token))
+    assert found.status_code == 200, found.text
+    listed: list[dict[str, Any]] = found.json()
+    return listed
+
+
+async def end(api: Api, token: str, session_id: str) -> httpx.Response:
+    return await api.client.delete(f"{AUTH}/sessions/{session_id}", headers=bearer(token))
+
+
+async def end_others(api: Api, token: str) -> httpx.Response:
+    return await api.client.post(f"{AUTH}/sessions/revoke-others", headers=bearer(token))
+
+
+async def last_entry(api: Api) -> dict[str, Any]:
+    query = "SELECT action, entity_type, entity_id, changes FROM audit_logs ORDER BY id DESC"
+    async with api.db.engine.connect() as conn:
+        return dict((await conn.execute(text(f"{query} LIMIT 1"))).mappings().one())
+
+
+async def test_sessions(api: Api, enrolled_admin: EnrolledAdmin) -> None:
+    other = await second_session(api, enrolled_admin)
+    api.clock.advance(seconds=30)
+    stranger = await enrol_admin(api, "stranger@example.com")
+    headers = {"X-Client-IP": "2001:db8:1:2:3::4", "X-Client-User-Agent": "Phone" + "x" * 300}
+    body = {"mfaToken": await admin_challenge(api), "code": enrolled_admin.code(api)}
+    phone = await api.client.post(f"{AUTH}/mfa/verify", json=body, headers=headers)
+    assert phone.status_code == 200, phone.text
+    await me(api, other["accessToken"])
+    api.clock.advance(seconds=1)
+
+    found = await api.client.get(f"{AUTH}/sessions", headers=enrolled_admin.auth)
+    listed = found.json()
+    assert [item["current"] for item in listed] == [True, False, False]
+    # This client names no browser, so the field is missing rather than null.
+    assert set(listed[0]) == {"id", "createdAt", "lastSeenAt", "ipPrefix", "current"}
+    seen = [item["lastSeenAt"] for item in listed]
+    assert seen == sorted(seen, reverse=True)
+    (from_phone,) = [item for item in listed if item.get("userAgent", "").startswith("Phone")]
+    assert len(from_phone["userAgent"]) == 200
+    assert from_phone["ipPrefix"] == "2001:db8:1::/48"
+    assert "2001:db8:1:2" not in found.text
+    assert len(await sessions(api, stranger.access_token)) == 1
+
+
+async def test_sessions_that_ended_are_not_listed(api: Api, enrolled_admin: EnrolledAdmin) -> None:
+    """Idle for 15 minutes, or 8 hours old: nobody logged out, but they are over."""
+    idle = await second_session(api, enrolled_admin)
+    (idle_id,) = [
+        item["id"] for item in await sessions(api, idle["accessToken"]) if item["current"]
+    ]
+    pair = {"refreshToken": enrolled_admin.refresh_token}
+    for _ in range(4):
+        api.clock.advance(minutes=4)
+        pair = (await refresh(api, pair["refreshToken"])).json()
+        assert (await me(api, pair["accessToken"])).status_code == 200
+    (only,) = await sessions(api, pair["accessToken"])
+    assert only["current"]
+    gone = await end(api, pair["accessToken"], idle_id)
+    assert refused(gone) == (404, "not_found")
+
+    async with api.db.engine.begin() as conn:  # still busy, but the 8 hours are over
+        query = "UPDATE admin_sessions SET last_seen_at = :now, absolute_expires_at = :now"
+        now = api.clock.now()
+        await conn.execute(text(f"{query} WHERE id = :id"), {"now": now, "id": idle_id})
+    assert len(await sessions(api, pair["accessToken"])) == 1
+
+
+async def test_end_one_session(api: Api, enrolled_admin: EnrolledAdmin) -> None:
+    other = await second_session(api, enrolled_admin)
+    api.clock.advance(seconds=30)
+    stranger = await enrol_admin(api, "stranger@example.com")
+    (theirs,) = await sessions(api, stranger.access_token)
+    ids = {item["current"]: item["id"] for item in await sessions(api, enrolled_admin.access_token)}
+    token = enrolled_admin.access_token
+
+    assert refused(await end(api, token, ids[True])) == (409, "invalid_state")
+    assert refused(await end(api, token, theirs["id"])) == (404, "not_found")
+    assert (await me(api, stranger.access_token)).status_code == 200
+    assert (await end(api, token, ids[False])).status_code == 204
+    assert await last_entry(api) == {
+        "action": "admin.session.revoke",
+        "entity_type": "session",
+        "entity_id": ids[False],
+        "changes": [],
+    }
+    assert refused(await me(api, other["accessToken"])) == (401, "session_expired")
+    assert refused(await refresh(api, other["refreshToken"])) == (401, "session_expired")
+    assert refused(await end(api, token, ids[False])) == (404, "not_found")
+    assert refused(await end(api, token, "not-an-id")) == (422, "validation")
+    assert (await me(api, token)).status_code == 200
+
+
+async def test_end_the_other_sessions(api: Api, enrolled_admin: EnrolledAdmin) -> None:
+    others = []
+    for _ in range(2):
+        others.append(await second_session(api, enrolled_admin))
+        api.clock.advance(seconds=30)
+    stranger = await enrol_admin(api, "stranger@example.com")
+    for left in (2, 0):
+        done = await end_others(api, enrolled_admin.access_token)
+        assert (done.status_code, done.content) == (204, b"")
+        entry = await last_entry(api)
+        assert entry["action"] == "admin.session.revoke_others"
+        assert entry["changes"] == [{"path": "sessionsSignedOut", "from": None, "to": left}]
+    for other in others:
+        assert (await me(api, other["accessToken"])).status_code == 401
+    assert (await me(api, enrolled_admin.access_token)).status_code == 200
+    assert (await me(api, stranger.access_token)).status_code == 200
+
+
+async def new_codes(api: Api, token: str) -> httpx.Response:
+    return await api.client.post(f"{AUTH}/mfa/recovery-codes", headers=bearer(token))
+
+
+async def use_code(api: Api, code: str) -> int:
+    body = {"mfaToken": await admin_challenge(api), "recoveryCode": code}
+    return (await api.client.post(f"{AUTH}/mfa/verify", json=body)).status_code
+
+
+async def test_new_recovery_codes(api: Api, enrolled_admin: EnrolledAdmin) -> None:
+    token = enrolled_admin.access_token
+    await api.deliver()
+    assert refused(await new_codes(api, token)) == (403, "reauth_required")
+    assert await use_code(api, enrolled_admin.recovery_codes[0]) == 200
+    await api.deliver()
+    await api.confirm_password()
+    made = await new_codes(api, token)
+    assert made.status_code == 200, made.text
+    assert await last_audit(api) == ("admin.recovery_codes.new", "success")
+    codes = made.json()["recoveryCodes"]
+    assert set(made.json()) == {"recoveryCodes"}
+    assert len(set(codes)) == 10
+    assert all(re.fullmatch(r"[A-Z2-9]{5}-[A-Z2-9]{5}", code) for code in codes)
+    assert not set(codes) & set(enrolled_admin.recovery_codes)
+    assert (await me(api, token)).json()["recoveryCodesLeft"] == 10
+    (mail,) = await api.deliver()
+    assert mail.subject == "New recovery codes for your admin account"
+    assert not any(code in mail.text for code in codes)
+
+    assert await use_code(api, enrolled_admin.recovery_codes[1]) == 401
+    assert await use_code(api, codes[0]) == 200
+    assert await use_code(api, codes[0]) == 401
+    async with api.db.engine.connect() as conn:
+        stored = (await conn.execute(text("SELECT * FROM admin_recovery_codes"))).all()
+        entries = (await conn.execute(text("SELECT * FROM audit_logs"))).all()
+    assert not any(code in f"{stored} {entries}" for code in codes)
+
+
+async def test_new_codes_while_an_old_one_is_used(api: Api, enrolled_admin: EnrolledAdmin) -> None:
+    await api.confirm_password()
+    body = {
+        "mfaToken": await admin_challenge(api),
+        "recoveryCode": enrolled_admin.recovery_codes[0],
+    }
+    made, used = await asyncio.gather(
+        new_codes(api, enrolled_admin.access_token),
+        api.client.post(f"{AUTH}/mfa/verify", json=body),
+    )
+    assert made.status_code == 200, made.text
+    assert used.status_code in {200, 401}  # before the change, or not at all
+    shown = (await me(api, enrolled_admin.access_token)).json()
+    assert shown["recoveryCodesLeft"] == 10

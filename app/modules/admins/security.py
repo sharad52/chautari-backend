@@ -3,14 +3,24 @@
 Each public method is one transaction with its audit entry. Lock order: admin, session.
 """
 
+from uuid import UUID
+
 from app.core.bff import RequestMeta
-from app.core.errors import ErrorCode, FieldError, UnauthorizedError, ValidationFailedError
+from app.core.errors import (
+    ConflictError,
+    ErrorCode,
+    FieldError,
+    NotFoundError,
+    UnauthorizedError,
+    ValidationFailedError,
+)
 from app.core.outbox import add_outbox_message
 from app.modules.admins import emails
 from app.modules.admins.actions import AdminActions
 from app.modules.admins.limits import PASSWORD_FAILURES
 from app.modules.admins.models import AdminSession, AdminUser
 from app.modules.admins.sessions import CurrentAdmin
+from app.modules.audit.service import Change
 
 BREACHED_MESSAGE = "This password has appeared in a data breach. Choose a different one."
 
@@ -66,3 +76,37 @@ class AdminSecurityService(AdminActions):
         await add_outbox_message(self.session, emails.PASSWORD_CHANGED_HERE, about)
         await self._record(admin, action, "success", meta)
         await self._commit_and_kick()
+
+    async def new_recovery_codes(self, current: CurrentAdmin, meta: RequestMeta) -> list[str]:
+        admin, _ = await self._locked(current)
+        codes = await self._replace_recovery_codes(admin, self.services.clock.now())
+        about = {"admin_id": str(admin.id)}
+        await add_outbox_message(self.session, emails.NEW_RECOVERY_CODES, about)
+        await self._record(admin, "admin.recovery_codes.new", "success", meta)
+        await self._commit_and_kick()
+        return codes
+
+    async def list_sessions(self, current: CurrentAdmin) -> list[AdminSession]:
+        return await self.sessions.open_of(current.admin.id)
+
+    async def end_session(self, current: CurrentAdmin, session_id: UUID, meta: RequestMeta) -> None:
+        """One of the admin's own. The current one ends by logging out."""
+        admin, this = await self._locked(current)
+        if session_id == this.id:
+            raise ConflictError(code=ErrorCode.INVALID_STATE)
+        if session_id not in {item.id for item in await self.sessions.open_of(admin.id)}:
+            raise NotFoundError
+        now = self.services.clock.now()
+        await self.repo.revoke_session(session_id, reason="ended_by_admin", now=now)
+        entity = ("session", str(session_id))
+        await self._record(admin, "admin.session.revoke", "success", meta, entity=entity)
+        await self.session.commit()
+
+    async def end_other_sessions(self, current: CurrentAdmin, meta: RequestMeta) -> None:
+        admin, this = await self._locked(current)
+        others = len(await self.sessions.open_of(admin.id)) - 1
+        now = self.services.clock.now()
+        await self.repo.revoke_sessions(admin.id, reason="ended_by_admin", now=now, keep=this.id)
+        changes = [Change("sessionsSignedOut", None, others)]
+        await self._record(admin, "admin.session.revoke_others", "success", meta, changes=changes)
+        await self.session.commit()

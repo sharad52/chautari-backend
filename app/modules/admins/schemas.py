@@ -93,6 +93,21 @@ class MfaEnrolResultOut(AdminSessionOut):
     recovery_codes: list[str]
 
 
+class RecoveryCodesOut(ResponseModel):
+    recovery_codes: list[str]
+
+
+class SessionInfoOut(ResponseModel):
+    """Never the full address: only the start of it is stored."""
+
+    id: UUID
+    created_at: datetime
+    last_seen_at: datetime
+    user_agent: str | None
+    ip_prefix: str
+    current: bool
+
+
 class AdminMeOut(AdminUserOut):
     idle_expires_at: datetime
     absolute_expires_at: datetime

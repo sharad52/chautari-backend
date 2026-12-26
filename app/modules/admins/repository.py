@@ -147,6 +147,23 @@ class AdminRepository:
         )
         return revoked is not None
 
+    async def open_sessions(
+        self, admin_id: UUID, *, now: datetime, idle_since: datetime
+    ) -> list[AdminSession]:
+        """Those that still sign the admin in, the last used first. Nothing marks a session
+        that ran out: only its times tell."""
+        rows = await self.session.scalars(
+            select(AdminSession)
+            .where(
+                AdminSession.admin_id == admin_id,
+                AdminSession.revoked_at.is_(None),
+                AdminSession.last_seen_at > idle_since,
+                AdminSession.absolute_expires_at > now,
+            )
+            .order_by(AdminSession.last_seen_at.desc(), AdminSession.id.desc())
+        )
+        return list(rows)
+
     async def lock_session(self, session_id: UUID) -> AdminSession | None:
         """Lock the session and re-read it, even if it was loaded before."""
         return await self.session.scalar(

@@ -6644,6 +6644,22 @@
         "title": "ReauthOut",
         "type": "object"
       },
+      "RecoveryCodesOut": {
+        "properties": {
+          "recoveryCodes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recoverycodes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "recoveryCodes"
+        ],
+        "title": "RecoveryCodesOut",
+        "type": "object"
+      },
       "RefreshIn": {
         "additionalProperties": false,
         "properties": {
@@ -7237,6 +7253,55 @@
           }
         },
         "title": "SeoIn",
+        "type": "object"
+      },
+      "SessionInfoOut": {
+        "description": "Never the full address: only the start of it is stored.",
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "ipPrefix": {
+            "title": "Ipprefix",
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "format": "date-time",
+            "title": "Lastseenat",
+            "type": "string"
+          },
+          "userAgent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Useragent"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "lastSeenAt",
+          "userAgent",
+          "ipPrefix",
+          "current"
+        ],
+        "title": "SessionInfoOut",
         "type": "object"
       },
       "SignupIn": {
@@ -8387,6 +8452,27 @@
         ]
       }
     },
+    "/api/v1/admin/auth/mfa/recovery-codes": {
+      "post": {
+        "operationId": "new_recovery_codes_api_v1_admin_auth_mfa_recovery_codes_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "New Recovery Codes",
+        "tags": [
+          "admin auth"
+        ]
+      }
+    },
     "/api/v1/admin/auth/mfa/verify": {
       "post": {
         "operationId": "mfa_verify_api_v1_admin_auth_mfa_verify_post",
@@ -8539,6 +8625,81 @@
           }
         },
         "summary": "Refresh",
+        "tags": [
+          "admin auth"
+        ]
+      }
+    },
+    "/api/v1/admin/auth/sessions": {
+      "get": {
+        "operationId": "list_sessions_api_v1_admin_auth_sessions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SessionInfoOut"
+                  },
+                  "title": "Response List Sessions Api V1 Admin Auth Sessions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Sessions",
+        "tags": [
+          "admin auth"
+        ]
+      }
+    },
+    "/api/v1/admin/auth/sessions/revoke-others": {
+      "post": {
+        "operationId": "end_other_sessions_api_v1_admin_auth_sessions_revoke_others_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "End Other Sessions",
+        "tags": [
+          "admin auth"
+        ]
+      }
+    },
+    "/api/v1/admin/auth/sessions/{id}": {
+      "delete": {
+        "operationId": "end_session_api_v1_admin_auth_sessions__id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End Session",
         "tags": [
           "admin auth"
         ]

@@ -4,7 +4,6 @@ A failure is recorded and committed before the error is raised, so the entry sta
 Lock order: admin, challenge, session.
 """
 
-import secrets
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -37,13 +36,6 @@ from app.modules.admins.sessions import CurrentAdmin, RefreshReusedError
 CHALLENGE_LIFETIME = timedelta(minutes=5)
 REAUTH_LIFETIME = timedelta(minutes=5)
 CODES_PER_CHALLENGE = 5
-RECOVERY_CODES = 10
-RECOVERY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ23456789"
-
-
-def new_recovery_code() -> str:
-    letters = "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(10))
-    return f"{letters[:5]}-{letters[5:]}"
 
 
 class AdminAuthService(AdminActions):
@@ -192,11 +184,7 @@ class AdminAuthService(AdminActions):
         admin.totp_secret = pending
         admin.mfa_enrolled_at = now
         admin.enrolment_expires_at = None
-        codes = [new_recovery_code() for _ in range(RECOVERY_CODES)]
-        await self.repo.delete_recovery_codes(admin.id)
-        await self.repo.add_recovery_codes(
-            admin.id, [self._recovery_hash(recovery_code) for recovery_code in codes], now
-        )
+        codes = await self._replace_recovery_codes(admin, now)
         tokens = await self._sign_in(admin, challenge, meta)
         await add_outbox_message(self.session, emails.MFA_ENROLLED, {"admin_id": str(admin.id)})
         await self._record(admin, "admin.mfa.enrol", "success", meta)
