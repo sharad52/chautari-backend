@@ -4,13 +4,15 @@ Request models forbid unknown fields, so a client cannot slip in `role`,
 `status` or an owner id. Field names are camelCase on the wire.
 """
 
+import re
 import unicodedata
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from email_validator import EmailNotValidError, validate_email
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -33,6 +35,26 @@ def _check_email(value: str) -> str:
         msg = "Enter a valid email address."
         raise ValueError(msg) from exc
     return value
+
+
+def _written_out(value: object) -> object:
+    """Pydantic would read a bare number as seconds since 1970: `from=2027` as 1970."""
+    if isinstance(value, str) and not re.match(r"\d{4}-\d{2}-\d{2}T", value):
+        msg = "Use a date and time such as 2027-03-01T00:00:00Z."
+        raise ValueError(msg)
+    return value
+
+
+def _in_utc(value: datetime) -> datetime:
+    try:
+        return value.astimezone(UTC)
+    except OverflowError as error:
+        msg = "This date is out of range."
+        raise ValueError(msg) from error
+
+
+# A moment in a query. One without a time zone is refused, not guessed.
+Moment = Annotated[AwareDatetime, BeforeValidator(_written_out), AfterValidator(_in_utc)]
 
 
 def plain_line(minimum: int) -> AfterValidator:

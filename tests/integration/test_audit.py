@@ -12,6 +12,7 @@ from app.core.bff import RequestMeta
 from app.core.db import Database
 from app.core.ids import new_id
 from app.modules.audit.jobs import clean_audit_log
+from app.modules.audit.repository import AuditRepository
 from app.modules.audit.service import SYSTEM, Actor, AuditService, Change
 from app.worker import CRON_JOBS, JOBS
 from tests.helpers import FakeClock
@@ -89,12 +90,41 @@ async def test_entry_without_a_request_still_has_a_request_id(db: Database) -> N
         "cardNumber",
         "cancelReason",
         "leadTraveller.fullName",
+        "travellers.0.fullName",
+        "mfaTotp",
+        "contact.whatsapp",
+        "mobile",
+        "cvv",
+        "pin",
     ],
 )
 async def test_sensitive_changes_are_stored_without_values(db: Database, path: str) -> None:
     await record(db, FakeClock(), changes=[Change(path, "before", "after")])
     (row,) = await entries(db)
     assert row["changes"] == [{"path": path, "redacted": True}]
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ({"hours": "9-5"}, {"hours": "9-5", "email": "maya@example.com"}),
+        ({"phone": "+9779812345678"}, None),
+        ([], [{"lead": {"passportNumber": "X1"}}]),
+    ],
+)
+async def test_a_change_holding_a_sensitive_field_is_hidden_whole(
+    db: Database, old: Any, new: Any
+) -> None:
+    await record(db, FakeClock(), changes=[Change("contact", old, new)])
+    (row,) = await entries(db)
+    assert row["changes"] == [{"path": "contact", "redacted": True}]
+
+
+async def test_ordinary_objects_keep_their_values(db: Database) -> None:
+    days = {"typical": [{"min": 5, "max": 9}]}
+    await record(db, FakeClock(), changes=[Change("days", None, days)])
+    (row,) = await entries(db)
+    assert row["changes"] == [{"path": "days", "from": None, "to": days}]
 
 
 async def test_ordinary_fields_keep_their_values(db: Database) -> None:
@@ -165,6 +195,25 @@ async def test_clean_up_works_in_batches(db: Database) -> None:
     await record_aged(db, 400, 401, 402, 403, 404, 10)
     assert await clean_up(db, batch=2) == 5
     assert [row["action"] for row in await entries(db)] == ["age.10"]
+
+
+async def test_a_clean_up_that_stops_halfway_keeps_what_it_did(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await record_aged(db, 400, 401, 402)
+    real, calls = AuditRepository.delete_expired, 0
+
+    async def fails_the_second_time(self: AuditRepository, limit: int) -> int:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise ConnectionError
+        return await real(self, limit)
+
+    monkeypatch.setattr(AuditRepository, "delete_expired", fails_the_second_time)
+    with pytest.raises(ConnectionError):
+        await clean_up(db, batch=2)
+    assert [row["action"] for row in await entries(db)] == ["age.400"]
 
 
 async def test_two_clean_ups_at_once_do_not_fail(db: Database) -> None:

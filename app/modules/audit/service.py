@@ -39,9 +39,26 @@ _SENSITIVE_WORDS = frozenset(
         "card",
         "note",
         "reason",
+        "traveller",
+        "totp",
+        "mobile",
+        "whatsapp",
+        "cvv",
+        "pin",
     ]
     for plural in ("", "s")
-) | {"address", "addresses", "traveller"}
+) | {"address", "addresses"}
+
+
+def _is_sensitive(name: str) -> bool:
+    return any(word.lower() in _SENSITIVE_WORDS for word in _WORD.findall(name))
+
+
+def _holds_sensitive(value: Any) -> bool:
+    """Whether a JSON value has a sensitive field at any depth."""
+    if isinstance(value, dict):
+        return any(_is_sensitive(key) or _holds_sensitive(item) for key, item in value.items())
+    return isinstance(value, list) and any(_holds_sensitive(item) for item in value)
 
 
 @dataclass(frozen=True)
@@ -63,13 +80,10 @@ class Change:
     new: Any = None
 
     def stored(self) -> dict[str, Any]:
-        if any(word.lower() in _SENSITIVE_WORDS for word in _WORD.findall(self.path)):
+        old, new = to_jsonable_python(self.old), to_jsonable_python(self.new)
+        if _is_sensitive(self.path) or _holds_sensitive([old, new]):
             return {"path": self.path, "redacted": True}
-        return {
-            "path": self.path,
-            "from": to_jsonable_python(self.old),
-            "to": to_jsonable_python(self.new),
-        }
+        return {"path": self.path, "from": old, "to": new}
 
 
 class AuditService:

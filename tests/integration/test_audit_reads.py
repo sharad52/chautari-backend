@@ -98,12 +98,13 @@ async def test_unknown_id_is_404_and_malformed_id_is_422(
 MATCHING: list[dict[str, str]] = [
     {"actorType": "visitor"},
     {"outcome": "failure"},
-    {"entityType": "booking"},
+    {"entityType": "trek"},
     {"action": "booking."},
     {"from_": "2027-03-01T07:00:00Z"},
     {"from_": "2027-03-01T12:45:00+05:45"},
     {"q": "BOOKING.canc"},
-    {"q": "booking"},
+    {"q": "TREK"},
+    {"from_": "2027-03-01T07:00:00.000Z"},
     {"q": "hst-abc234"},
     {"q": "visitor"},
     {"q": "REQ-9"},
@@ -118,7 +119,7 @@ async def test_each_filter(api: Api, enrolled_admin: EnrolledAdmin) -> None:
         api,
         "booking.cancel",
         actor=Actor("visitor", new_id(), "Visitor"),
-        entity=("booking", "HST-ABC234"),
+        entity=("trek", "HST-ABC234"),
         outcome="failure",
         meta=RequestMeta("203.0.113.9", None, "req-9"),
     )
@@ -209,6 +210,12 @@ BAD_PARAMETERS: list[dict[str, Any]] = [
     {"entityType": "x" * 41},
     {"from_": "2027-03-01T00:00:00"},
     {"to": "yesterday"},
+    {"from_": "2027"},  # not a year to us, and not seconds since 1970 either
+    {"to": "2027"},
+    {"from_": "-1"},
+    {"from_": "1700000000.5"},
+    {"from_": "0001-01-01T00:00:00+14:00"},  # outside the calendar once in UTC
+    {"to": "9999-12-31T23:59:59-14:00"},
     {"outcom": "failure"},
 ]
 

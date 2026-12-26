@@ -4,10 +4,10 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field
+from pydantic import Field
 
 from app.core.pagination import PageMetaOut, PageParams, SearchText
-from app.core.schemas import ResponseModel, plain_line
+from app.core.schemas import Moment, ResponseModel, plain_line
 from app.modules.audit.models import AuditLog
 
 ActorType = Literal["admin", "visitor", "system"]
@@ -21,9 +21,8 @@ class AuditFilters(PageParams):
     outcome: Outcome | None = None
     action: Annotated[str, Field(max_length=60), plain_line(0)] | None = None
     entity_type: Annotated[str, Field(max_length=40), plain_line(0)] | None = None
-    # A time without a zone is refused, not guessed.
-    from_: AwareDatetime | None = Field(default=None, alias="from")
-    to: AwareDatetime | None = None
+    from_: Moment | None = Field(default=None, alias="from")
+    to: Moment | None = None
 
 
 class AuditActorOut(ResponseModel):
