@@ -94,7 +94,7 @@ No contract change.
 
 - [x] Tests: the three counts, 10 newest bookings, 20 newest drafts of all seven types, empty database.
 - [x] Implement. Commit `"Add the dashboard"`.
-- [ ] Live run with throwaway containers: the frontend's own client for every operation above, and its admin pages in a real browser: confirm, decline with a reason, cancel with the password, disable a visitor.
+- [x] Live run with throwaway containers: the frontend's own client for every operation above, and its admin pages in a real browser: confirm, decline with a reason, cancel with the password, disable a visitor.
 - [ ] Requirement statuses and README. Commit `"Record the admin sales group"`.
 
 **How it is built:** as group 5. I build it myself task by task; tasks 1 to 3 and 4 to 6 each end with one fresh reviewer, one round of fixes, all checks and a local merge into `master`. Nothing is pushed.
