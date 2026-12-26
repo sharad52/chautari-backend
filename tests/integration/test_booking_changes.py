@@ -1,11 +1,10 @@
 """Cancelling, asking to cancel, holds that end, and deleting the account."""
 
 import asyncio
-from typing import Any, cast
+from typing import Any
 from uuid import uuid4
 
 import pytest
-from saq.types import Context
 from sqlalchemy import text
 
 from app.modules.bookings import holds
@@ -17,6 +16,7 @@ from tests.integration.booking_world import (
     another_traveller,
     audited,
     force_status,
+    job,
     make_trip,
     seats,
 )
@@ -32,10 +32,6 @@ STATUSES = [
     "declined",
     "expired",
 ]
-
-
-def job(world: World) -> Context:
-    return cast("Context", {"db": world.api.db, "outbox_deps": world.api.deps})
 
 
 async def count(world: World, table: str) -> int:

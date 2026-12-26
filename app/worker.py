@@ -26,6 +26,7 @@ from app.modules.bookings.jobs import (
     clean_booking_records,
     expire_bookings,
 )
+from app.modules.bookings.provider import build_provider
 from app.modules.media import jobs as media_jobs  # noqa: F401  # registers handlers
 from app.modules.visitors import emails  # noqa: F401  # registers handlers
 
@@ -77,6 +78,7 @@ async def _startup(ctx: Context) -> None:
         clock=SystemClock(),
         storage=Storage(settings),
     )
+    context["payment_provider"] = build_provider(settings, context["outbox_deps"].clock)
     logger.info("worker_startup", queue=QUEUE_NAME)
 
 

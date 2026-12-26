@@ -13,7 +13,7 @@ from app.modules.admins.models import (
     AdminUser,
 )
 from app.modules.audit.models import AuditLog
-from app.modules.bookings.models import Booking, IdempotencyKey, Payment, Quote
+from app.modules.bookings.models import Booking, IdempotencyKey, Payment, PaymentEvent, Quote
 from app.modules.catalog.models import (
     Departure,
     Destination,
@@ -57,6 +57,7 @@ __all__ = [
     "PackageGuide",
     "Page",
     "Payment",
+    "PaymentEvent",
     "Quote",
     "Region",
     "Route",

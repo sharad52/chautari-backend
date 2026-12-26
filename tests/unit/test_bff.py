@@ -74,8 +74,9 @@ async def test_health_needs_no_key(client: httpx.AsyncClient) -> None:
 
 
 async def test_webhook_prefix_is_exempt(client: httpx.AsyncClient) -> None:
-    response = await client.post("/api/v1/payments/webhooks/mock", json={})
-    assert response.status_code == 404
+    # The wrong method: the router says so only to a request that got past the guard.
+    response = await client.get("/api/v1/payments/webhooks/mock")
+    assert response.status_code == 405
 
 
 async def test_client_ip_header_trusted_with_key(

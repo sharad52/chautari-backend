@@ -8,8 +8,16 @@ from sqlalchemy import ColumnElement, case, delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ids import new_id
 from app.core.pagination import ordering
-from app.modules.bookings.models import HELD_STATUS, Booking, IdempotencyKey, Payment, Quote
+from app.modules.bookings.models import (
+    HELD_STATUS,
+    Booking,
+    IdempotencyKey,
+    Payment,
+    PaymentEvent,
+    Quote,
+)
 from app.modules.bookings.schemas import BookingFilters
 
 _SORTS = {
@@ -165,6 +173,62 @@ class BookingRepository:
             )
             .execution_options(synchronize_session=False)
         )
+
+    async def find_payment(self, payment_id: UUID) -> Payment | None:
+        return await self.session.get(Payment, payment_id)
+
+    async def reference_is_taken(self, provider: str, reference: str) -> bool:
+        query = select(Payment.id).where(
+            Payment.provider == provider, Payment.provider_reference == reference
+        )
+        return await self.session.scalar(query) is not None
+
+    async def keep_return(self, payment_id: UUID, params: dict[str, str]) -> None:
+        await self.session.execute(
+            update(Payment)
+            .where(Payment.id == payment_id)
+            .values(return_params=params)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def claim_event(
+        self, provider: str, event_id: str, outcome: str, now: datetime
+    ) -> UUID | None:
+        """None if this message was handled before. Waits for another request that is
+        handling it now."""
+        return await self.session.scalar(
+            insert(PaymentEvent)
+            .values(
+                id=new_id(),
+                provider=provider,
+                event_id=event_id,
+                outcome=outcome,
+                result="ignored",
+                received_at=now,
+            )
+            .on_conflict_do_nothing(index_elements=["provider", "event_id"])
+            .returning(PaymentEvent.id)
+        )
+
+    async def finish_event(self, event_id: UUID, payment_id: UUID | None, result: str) -> None:
+        await self.session.execute(
+            update(PaymentEvent)
+            .where(PaymentEvent.id == event_id)
+            .values(payment_id=payment_id, result=result)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def open_payments_of_ended_holds(
+        self, departure_id: UUID, now: datetime
+    ) -> Sequence[Payment]:
+        query = (
+            select(Payment)
+            .join(Booking, Payment.booking_id == Booking.id)
+            .where(Booking.departure_id == departure_id, *_ended(now))
+            .where(Payment.status.in_(("initiated", "pending")))
+            .order_by(Payment.id)
+        )
+        return (await self.session.scalars(query)).all()
 
     # ---- holds that have ended
 

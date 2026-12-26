@@ -17,6 +17,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -179,6 +180,8 @@ class Payment(Base):
     currency: Mapped[str] = mapped_column(String(3))
     checkout_url: Mapped[str | None] = mapped_column(Text)
     failure_code: Mapped[str | None] = mapped_column(String(50))
+    # What the address said when the browser came back. For support: it proves nothing.
+    return_params: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     expires_at: Mapped[datetime] = _when()
     verified_at: Mapped[datetime | None] = _when(nullable=True)
     created_at: Mapped[datetime] = _when()
@@ -190,6 +193,23 @@ class Payment(Base):
         if self.status == "initiated" and self.expires_at <= now:
             return "cancelled", "expired"
         return self.status, self.failure_code
+
+
+class PaymentEvent(Base):
+    """A message from the provider that was handled: never twice, and never its content."""
+
+    __tablename__ = "payment_events"
+    __table_args__ = (UniqueConstraint("provider", "event_id"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=new_id)
+    provider: Mapped[str] = mapped_column(String(30))
+    event_id: Mapped[str] = mapped_column(String(100))
+    payment_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("payments.id", ondelete="RESTRICT"), index=True
+    )
+    outcome: Mapped[str] = mapped_column(String(20))
+    result: Mapped[str] = mapped_column(String(20))
+    received_at: Mapped[datetime] = _when()
 
 
 class IdempotencyKey(Base):

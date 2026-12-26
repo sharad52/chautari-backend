@@ -49,6 +49,12 @@ class AdminRepository:
             statement = statement.with_for_update().execution_options(populate_existing=True)
         return await self.session.scalar(statement)
 
+    async def active_ids(self) -> list[UUID]:
+        rows = await self.session.scalars(
+            select(AdminUser.id).where(AdminUser.status == "active").order_by(AdminUser.id)
+        )
+        return list(rows)
+
     async def lock_active(self) -> list[AdminUser]:
         """Every active admin, locked in one order, so two commands cannot each disable
         "the other one"."""

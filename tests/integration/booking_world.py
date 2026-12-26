@@ -1,14 +1,17 @@
 """A trip to book and a visitor who books it."""
 
+import json
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import httpx
+from saq.types import Context
 from sqlalchemy import text
 
 from app.core.dates import nepal_date
+from app.core.signing import sign
 from tests.integration.conftest import Api, VerifiedVisitor, make_verified_visitor
 from tests.integration.content_world import World
 
@@ -178,3 +181,50 @@ async def audited(world: World) -> list[tuple[str, str, Any]]:
             )
         )
         return [(row[0], row[1], row[2]) for row in rows]
+
+
+def job(world: World) -> Context:
+    """What the worker gives its jobs."""
+    api = world.api
+    found = {"db": api.db, "outbox_deps": api.deps, "payment_provider": api.provider}
+    return cast("Context", found)
+
+
+def news(booking: dict[str, Any], payment_id: str, outcome: str, **changes: Any) -> dict[str, Any]:
+    """What the provider would say about a payment."""
+    return {
+        "id": f"evt_{uuid4().hex}",
+        "paymentId": payment_id,
+        "reference": f"MOCK-{payment_id}",
+        "outcome": outcome,
+        "amount": booking["total"]["amount"],
+        "currency": booking["total"]["currency"],
+    } | changes
+
+
+async def webhook(
+    world: World,
+    message: dict[str, Any] | bytes,
+    *,
+    signature: str | None = None,
+    provider: str = "mock",
+) -> httpx.Response:
+    """A call as the provider makes it: signed, and without our service token."""
+    api = world.api
+    body = message if isinstance(message, bytes) else json.dumps(message).encode()
+    secret = api.settings.payment_webhook_secret.get_secret_value()
+    if signature is None:
+        signature = sign(secret, body, api.clock.now())
+    request = api.client.build_request(
+        "POST",
+        f"/api/v1/payments/webhooks/{provider}",
+        content=body,
+        headers={"X-Mock-Signature": signature, "Content-Type": "application/json"},
+    )
+    del request.headers["X-BFF-Key"]
+    return await api.client.send(request)
+
+
+async def rows(world: World, query: str, **values: Any) -> list[dict[str, Any]]:
+    async with world.api.db.engine.connect() as conn:
+        return [dict(row) for row in (await conn.execute(text(query), values)).mappings()]

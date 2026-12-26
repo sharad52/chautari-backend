@@ -1,9 +1,10 @@
 """Shared test helpers. Secrets are generated per run, never written in the code."""
 
 import base64
+import logging
 import secrets
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -126,3 +127,21 @@ async def running_client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
         transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
             yield client
+
+
+@contextmanager
+def captured_logs() -> Iterator[list[dict[str, Any]]]:
+    """What the app logs meanwhile, as it is written: after the redaction. Not structlog's
+    own `capture_logs`: that sees nothing from loggers that were used before."""
+    seen: list[dict[str, Any]] = []
+
+    class Keep(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            seen.append(record.msg if isinstance(record.msg, dict) else {"event": str(record.msg)})
+
+    keep = Keep()
+    logging.getLogger().addHandler(keep)
+    try:
+        yield seen
+    finally:
+        logging.getLogger().removeHandler(keep)

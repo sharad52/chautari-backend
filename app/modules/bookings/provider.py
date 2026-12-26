@@ -48,9 +48,9 @@ class Event(BaseModel):
 
     model_config = ConfigDict(frozen=True, alias_generator=to_camel, populate_by_name=True)
 
-    id: Annotated[str, Field(min_length=1, max_length=100)]
+    id: Annotated[str, Field(pattern=r"^[!-~]{1,100}$")]
     payment_id: UUID
-    reference: Annotated[str, Field(min_length=1, max_length=100)]
+    reference: Annotated[str, Field(pattern=r"^[!-~]{1,100}$")]
     outcome: Literal["paid", "failed", "cancelled", "pending"]
     amount: Annotated[int, Field(strict=True)]
     currency: Annotated[str, Field(max_length=3)]

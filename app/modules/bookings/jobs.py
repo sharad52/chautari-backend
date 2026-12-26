@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from typing import Any, cast
+from uuid import UUID
 
 import structlog
 from saq.types import Context
@@ -10,7 +11,9 @@ from app.core.db import Database
 from app.core.outbox import OutboxDeps
 from app.modules.bookings.holds import HoldService
 from app.modules.bookings.idempotency import KEY_LIFETIME
+from app.modules.bookings.provider import PaymentProvider
 from app.modules.bookings.repository import BookingRepository
+from app.modules.bookings.settle import LookupService
 
 EXPIRE_TIMEOUT_S = 50
 CLEAN_TIMEOUT_S = 300
@@ -24,14 +27,36 @@ def _parts(ctx: Context) -> tuple[Database, OutboxDeps]:
     return context["db"], context["outbox_deps"]
 
 
+async def _ask_first(
+    db: Database, deps: OutboxDeps, provider: PaymentProvider, departure_id: UUID
+) -> bool:
+    """Someone may have paid without a word from the provider. False if it is down."""
+    async with db.sessionmaker() as session:
+        found = await BookingRepository(session).open_payments_of_ended_holds(
+            departure_id, deps.clock.now()
+        )
+    for payment in found:
+        async with db.sessionmaker() as session:
+            if not await LookupService(session, deps.clock, provider).ask(payment):
+                return False
+    return True
+
+
 async def expire_bookings(ctx: Context, /) -> int:
     """SAQ job, every minute: seats whose time to pay is over go back. One transaction per
     date, so a fault on one leaves the others alone. How many bookings expired."""
     db, deps = _parts(ctx)
+    provider: PaymentProvider = cast("dict[str, Any]", ctx)["payment_provider"]
+    answers = True
     async with db.sessionmaker() as session:
         dates = await HoldService(session, deps.clock).dates_to_release()
     expired = 0
     for departure_id in dates:
+        if answers:  # a provider that is down is asked once, not for every date
+            try:
+                answers = await _ask_first(db, deps, provider, departure_id)
+            except Exception:
+                logger.exception("payment_lookup_not_applied", departure_id=str(departure_id))
         try:
             async with db.sessionmaker() as session:
                 expired += await HoldService(session, deps.clock).release(departure_id)
