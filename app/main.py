@@ -28,6 +28,7 @@ from app.core.outbox import close_queue
 from app.core.redis import create_redis
 from app.core.services import Services, build_services
 from app.modules.admins.router import router as admins_router
+from app.modules.audit.router import router as audit_router
 from app.modules.visitors.router import router as visitors_router
 from app.worker import QUEUE_NAME
 
@@ -41,6 +42,7 @@ def build_api_router() -> APIRouter:
     api = APIRouter(prefix=API_PREFIX)
     api.include_router(visitors_router)
     api.include_router(admins_router)
+    api.include_router(audit_router)
     return api
 
 

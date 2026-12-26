@@ -1,5 +1,5 @@
-"""Every sign-in operation of docs/api/openapi.yaml, visitor and superadmin, compared
-with what the app serves.
+"""Every operation of docs/api/openapi.yaml in the built areas, compared with what the
+app serves.
 
 The app's side comes from the running code (`create_app().openapi()`), not from the
 exported file, so it cannot be out of date.
@@ -31,7 +31,7 @@ def served() -> Json:
     return create_app(make_settings()).openapi()
 
 
-AUTH_PATHS = ("/auth/", "/admin/auth/")
+BUILT_PATHS = ("/auth/", "/admin/auth/", "/admin/audit-logs")
 # In the contract, not built yet: this list must only get shorter.
 NOT_BUILT = {
     ("post", "/admin/auth/password"),
@@ -44,11 +44,11 @@ NOT_BUILT = {
 }
 
 
-def auth_operations(document: Json, prefix: str = "") -> dict[tuple[str, str], Json]:
+def operations_of(document: Json, prefix: str = "") -> dict[tuple[str, str], Json]:
     return {
         (method, path.removeprefix(prefix)): operation
         for path, item in document["paths"].items()
-        if path.removeprefix(prefix).startswith(AUTH_PATHS)
+        if path.removeprefix(prefix).startswith(BUILT_PATHS)
         for method, operation in item.items()
         if method in METHODS
     }
@@ -78,19 +78,19 @@ def success(operation: Json) -> dict[str, Json]:
     return {code: body for code, body in operation["responses"].items() if code.startswith("2")}
 
 
-IN_CONTRACT = auth_operations(contract())
+IN_CONTRACT = operations_of(contract())
 OPERATIONS = {key: value for key, value in IN_CONTRACT.items() if key not in NOT_BUILT}
 
 
-def test_all_21_operations_are_compared_and_nothing_else_is_served() -> None:
+def test_all_23_operations_are_compared_and_nothing_else_is_served() -> None:
     assert set(IN_CONTRACT) >= NOT_BUILT
-    assert len(OPERATIONS) == 21
-    assert set(auth_operations(served(), "/api/v1")) == set(OPERATIONS)
+    assert len(OPERATIONS) == 23
+    assert set(operations_of(served(), "/api/v1")) == set(OPERATIONS)
 
 
 @pytest.mark.parametrize("key", OPERATIONS, ids=" ".join)
 def test_operation_matches_the_contract(key: tuple[str, str]) -> None:
-    ours, theirs = auth_operations(served(), "/api/v1")[key], OPERATIONS[key]
+    ours, theirs = operations_of(served(), "/api/v1")[key], OPERATIONS[key]
 
     assert set(success(ours)) == set(success(theirs))
 
@@ -111,3 +111,20 @@ def test_operation_matches_the_contract(key: tuple[str, str]) -> None:
         their_properties, their_required = resolve(contract(), their_schema)
         assert their_required
         assert their_required <= our_properties <= their_properties
+
+
+@pytest.mark.parametrize("key", OPERATIONS, ids=" ".join)
+def test_query_parameters_match_the_contract(key: tuple[str, str]) -> None:
+    ours, theirs = operations_of(served(), "/api/v1")[key], OPERATIONS[key]
+
+    def query_names(document: Json, operation: Json) -> set[str]:
+        names = set()
+        for given in operation.get("parameters", []):
+            found = given
+            if "$ref" in given:
+                found = document["components"]["parameters"][given["$ref"].rsplit("/", 1)[1]]
+            if found["in"] == "query":
+                names.add(found["name"])
+        return names
+
+    assert query_names(served(), ours) == query_names(contract(), theirs)

@@ -1,4 +1,5 @@
-"""Recording who did what (AU-02, AU-03). Every module calls `AuditService.record`.
+"""Recording and reading who did what (AU-02, AU-03, AU-05). Every module calls
+`AuditService.record`.
 
 An entry joins the caller's transaction, so a change and its entry are saved
 together or not at all. To record a failure, commit before raising the error.
@@ -15,10 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.bff import RequestMeta
 from app.core.clock import Clock
+from app.core.errors import NotFoundError
 from app.core.ids import new_id
 from app.core.security import ip_prefix
 from app.modules.audit.models import AuditLog
 from app.modules.audit.repository import AuditRepository
+from app.modules.audit.schemas import AuditFilters
 
 _WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
 _SENSITIVE_WORDS = frozenset(
@@ -107,3 +110,12 @@ class AuditService:
                 outcome=outcome,
             )
         )
+
+    async def list(self, filters: AuditFilters) -> tuple[list[AuditLog], int]:
+        return await self.repo.page(filters)
+
+    async def get(self, entry_id: UUID) -> AuditLog:
+        entry = await self.repo.by_id(entry_id)
+        if entry is None:
+            raise NotFoundError
+        return entry

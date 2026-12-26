@@ -1,8 +1,41 @@
-"""Writes audit entries. There is no update or delete here, on purpose."""
+"""Reads and writes audit entries. There is no update here, on purpose."""
 
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.models import AuditLog
+from app.modules.audit.schemas import AuditFilters
+
+SEARCHED = (
+    AuditLog.action,
+    AuditLog.entity_type,
+    AuditLog.entity_id,
+    AuditLog.actor_label,
+    AuditLog.request_id,
+)
+
+
+def _conditions(filters: AuditFilters) -> list[ColumnElement[bool]]:
+    """`autoescape` makes % and _ in what the admin typed ordinary characters."""
+    conditions: list[ColumnElement[bool]] = []
+    if filters.actor_type is not None:
+        conditions.append(AuditLog.actor_type == filters.actor_type)
+    if filters.outcome is not None:
+        conditions.append(AuditLog.outcome == filters.outcome)
+    if filters.entity_type is not None:
+        conditions.append(AuditLog.entity_type == filters.entity_type)
+    if filters.action is not None:
+        conditions.append(AuditLog.action.startswith(filters.action, autoescape=True))
+    if filters.from_ is not None:
+        conditions.append(AuditLog.at >= filters.from_)
+    if filters.to is not None:
+        conditions.append(AuditLog.at < filters.to)
+    if filters.q is not None:
+        matches = [column.icontains(filters.q, autoescape=True) for column in SEARCHED]
+        conditions.append(or_(*matches))
+    return conditions
 
 
 class AuditRepository:
@@ -12,3 +45,23 @@ class AuditRepository:
     async def add(self, entry: AuditLog) -> None:
         self.session.add(entry)
         await self.session.flush()
+
+    async def by_id(self, entry_id: UUID) -> AuditLog | None:
+        return await self.session.get(AuditLog, entry_id)
+
+    async def page(self, filters: AuditFilters) -> tuple[list[AuditLog], int]:
+        """One page, newest first, and how many entries match in all."""
+        conditions = _conditions(filters)
+        total = await self.session.scalar(
+            select(func.count()).select_from(AuditLog).where(*conditions)
+        )
+        if not total or filters.offset >= total:
+            return [], total or 0
+        rows = await self.session.scalars(
+            select(AuditLog)
+            .where(*conditions)
+            .order_by(AuditLog.at.desc(), AuditLog.id.desc())
+            .limit(filters.page_size)
+            .offset(filters.offset)
+        )
+        return list(rows), total
