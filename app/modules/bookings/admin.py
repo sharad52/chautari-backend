@@ -15,11 +15,13 @@ from app.modules.admins.editor import Editor
 from app.modules.admins.service import actor_of
 from app.modules.bookings.emails import BOOKING_DECIDED, REFUND_DECIDED
 from app.modules.bookings.holds import HoldService, moves_of
-from app.modules.bookings.models import Booking
+from app.modules.bookings.models import Booking, Payment
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.schemas import (
     AdminBookingFilters,
     AdminBookingOut,
+    AdminPaymentFilters,
+    AdminPaymentOut,
     BookingStatusChangeIn,
 )
 
@@ -105,3 +107,32 @@ class AdminBookingService:
             )
             for booking in bookings
         ]
+
+
+class AdminPaymentService:
+    """Only reading: money moves at the provider."""
+
+    def __init__(self, session: AsyncSession, clock: Clock) -> None:
+        self.clock = clock
+        self.repo = BookingRepository(session)
+
+    async def list(self, filters: AdminPaymentFilters) -> tuple[Sequence[AdminPaymentOut], int]:
+        found, total = await self.repo.payment_page(filters, self.clock.now())
+        return [self._show(payment, number) for payment, number in found], total
+
+    async def get(self, payment_id: UUID) -> AdminPaymentOut:
+        found = await self.repo.payment_with_number(payment_id)
+        if found is None:
+            raise NotFoundError
+        return self._show(*found)
+
+    def _show(self, payment: Payment, booking_number: str) -> AdminPaymentOut:
+        return AdminPaymentOut.of(
+            payment,
+            self.clock.now(),
+            booking_id=payment.booking_id,
+            booking_number=booking_number,
+            provider=payment.provider,
+            provider_reference=payment.provider_reference,
+            created_at=payment.created_at,
+        )

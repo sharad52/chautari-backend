@@ -19,7 +19,12 @@ from app.modules.bookings.models import (
     PaymentEvent,
     Quote,
 )
-from app.modules.bookings.schemas import AdminBookingFilters, BookingFilters
+from app.modules.bookings.schemas import (
+    AdminBookingFilters,
+    AdminPaymentFilters,
+    BookingFilters,
+    PaymentStatusValue,
+)
 
 _SORTS = {
     "createdAt": (Booking.created_at, Booking.id),
@@ -29,6 +34,14 @@ _SORTS = {
 
 def _ended(now: datetime) -> tuple[ColumnElement[bool], ...]:
     return Booking.status == HELD_STATUS, Booking.hold_expires_at <= now
+
+
+def _shown_as(status: PaymentStatusValue, now: datetime) -> ColumnElement[bool]:
+    """The same rule as `Payment.shown`."""
+    over = and_(Payment.status == "initiated", Payment.expires_at <= now)
+    if status == "cancelled":
+        return or_(Payment.status == status, over)
+    return and_(Payment.status == status, ~over)
 
 
 _FORGOTTEN = "deleted@deleted.invalid"
@@ -183,6 +196,36 @@ class BookingRepository:
         return await self.session.get_one(
             Payment, payment_id, with_for_update=lock or None, populate_existing=True
         )
+
+    async def payment_with_number(self, payment_id: UUID) -> tuple[Payment, str] | None:
+        """With the number of its booking."""
+        query = select(Payment, Booking.booking_number).join(
+            Booking, Payment.booking_id == Booking.id
+        )
+        row = (await self.session.execute(query.where(Payment.id == payment_id))).one_or_none()
+        return None if row is None else (row[0], row[1])
+
+    async def payment_page(
+        self, filters: AdminPaymentFilters, now: datetime
+    ) -> tuple[list[tuple[Payment, str]], int]:
+        wanted: list[ColumnElement[bool]] = []
+        if filters.q is not None:
+            columns = (Booking.booking_number, Payment.provider_reference)
+            wanted.append(has_words(filters.q, *columns))
+        if filters.status is not None:
+            wanted.append(_shown_as(filters.status, now))
+        query = (
+            select(Payment, Booking.booking_number)
+            .join(Booking, Payment.booking_id == Booking.id)
+            .where(*wanted)
+        )
+        count = select(func.count()).select_from(query.subquery())
+        total = await self.session.scalar(count) or 0
+        order = ordering(filters.sort, {"createdAt": (Payment.created_at, Payment.id)})
+        rows = await self.session.execute(
+            query.order_by(*order).offset(filters.offset).limit(filters.page_size)
+        )
+        return [(row[0], row[1]) for row in rows], total
 
     async def payment_that_paid(self, booking_id: UUID) -> Payment | None:
         """Not just one that succeeded: another may have arrived when it was paid already."""

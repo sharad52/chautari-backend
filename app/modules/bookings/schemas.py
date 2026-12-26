@@ -107,10 +107,11 @@ class PaymentStatusOut(ResponseModel):
     failure_code: str | None
 
     @classmethod
-    def of(cls, payment: Payment, now: datetime) -> Self:
+    def of(cls, payment: Payment, now: datetime, **more: Any) -> Self:
         status, failure_code = payment.shown(now)
         return cls.model_validate(
-            {
+            more
+            | {
                 "id": payment.id,
                 "status": status,
                 "amount": {"amount": payment.amount, "currency": payment.currency},
@@ -215,3 +216,23 @@ class BookingStatusChangeIn(RequestModel):
 
 class AdminBookingPageOut(PageMetaOut):
     items: list[AdminBookingOut]
+
+
+class AdminPaymentFilters(PageParams):
+    q: SearchText | None = None
+    sort: Literal["-createdAt"] = "-createdAt"
+    status: PaymentStatusValue | None = None
+
+
+class AdminPaymentOut(PaymentStatusOut):
+    """Neither the address of the checkout nor what the browser said on its return."""
+
+    booking_id: UUID
+    booking_number: str
+    provider: str
+    provider_reference: str | None
+    created_at: datetime
+
+
+class AdminPaymentPageOut(PageMetaOut):
+    items: list[AdminPaymentOut]

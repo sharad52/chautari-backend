@@ -175,6 +175,7 @@ class Payment(Base):
             name="paid_is_verified",
         ),
         Index("ix_payments_booking_id_created_at", "booking_id", "created_at"),
+        Index("ix_payments_created_at", "created_at", "id"),  # the admin list
         Index("ix_payments_unsettled", "created_at", postgresql_where=text(_UNSETTLED)),
         # A booking has at most one payment that may still succeed.
         Index(
