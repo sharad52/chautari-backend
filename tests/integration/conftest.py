@@ -41,6 +41,7 @@ from app.core.storage import Storage
 from app.main import create_app
 from app.modules.admins.accounts import AdminAccountService
 from app.modules.audit.models import AuditLog
+from app.modules.bookings.provider import MockProvider
 from tests.backends import (
     HALF,
     TEST_SCHEMA,
@@ -59,6 +60,7 @@ from tests.helpers import (
     random_secret,
     running_client,
 )
+from tests.integration.provider import SteeredProvider
 
 POSTGRES_IMAGE = "postgres:18.7-trixie"
 REDIS_IMAGE = "redis:8.12.2-trixie"
@@ -279,6 +281,7 @@ class Api:
     mailer: RecordingMailer
     deps: OutboxDeps
     services: Services
+    provider: SteeredProvider
 
     async def deliver(self) -> list[EmailMessage]:
         """Run the outbox relay as the worker would; the emails it sent."""
@@ -331,10 +334,12 @@ async def api(
         storage=Storage(migrated),  # connects to nothing until used
     )
     shared_app.state.services = services
+    provider = SteeredProvider(MockProvider(migrated, clock))
+    shared_app.state.payment_provider = provider
     async with running_client(shared_app) as client:
         client.headers.update(bff_headers(migrated))
         deps = OutboxDeps(mailer=mailer, settings=migrated, clock=clock, storage=services.storage)
-        yield Api(client, clock, breach, migrated, db, mailer, deps, services)
+        yield Api(client, clock, breach, migrated, db, mailer, deps, services, provider)
 
 
 @pytest.fixture

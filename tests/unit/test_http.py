@@ -232,7 +232,9 @@ async def test_security_headers_on_every_response(client: httpx.AsyncClient, pat
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
-async def test_docs_are_disabled_in_production(path: str) -> None:
+async def test_docs_are_disabled_in_production(path: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Production does not start before a real payment provider is chosen and written.
+    monkeypatch.setattr("app.main.build_provider", lambda settings, clock: None)
     settings = production_settings()
     async with running_client(create_app(settings)) as c:
         response = await c.get(path)

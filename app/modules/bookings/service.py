@@ -1,9 +1,10 @@
 """A visitor's bookings. Each public method is one transaction.
 
-Locks are always taken in this order: visitor, departure, booking.
+Locks are always taken in this order: visitor, departure, booking, payment.
 """
 
 import math
+from collections.abc import Sequence
 from datetime import timedelta
 from uuid import UUID
 
@@ -19,7 +20,7 @@ from app.modules.bookings import numbers
 from app.modules.bookings.holds import HoldService, StatusChanger
 from app.modules.bookings.idempotency import claim
 from app.modules.bookings.limits import BOOKINGS
-from app.modules.bookings.models import HELD_STATUS, Booking, Quote
+from app.modules.bookings.models import HELD_STATUS, Booking, Payment, Quote
 from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.schemas import (
     BookingFilters,
@@ -59,12 +60,24 @@ class BookingService:
             result_id=booking_id,
         )
         if first is not None:
-            return BookingOut.of(await self.repo.booking(first))
+            return await self._show(await self.repo.booking(first))
         quote = await self._valid_quote(visitor_id, body.quote_id)
         await self._check_unpaid(visitor_id)
         booking = await self._book(booking_id, quote, body)
+        shown = await self._show(booking)
         await self.session.commit()
-        return BookingOut.of(booking)
+        return shown
+
+    async def _show_all(self, bookings: Sequence[Booking]) -> list[BookingOut]:
+        await self.session.flush()
+        payments: dict[UUID, list[Payment]] = {booking.id: [] for booking in bookings}
+        for payment in await self.repo.payments_of(list(payments)):
+            payments[payment.booking_id].append(payment)
+        now = self.clock.now()
+        return [BookingOut.of(booking, payments[booking.id], now) for booking in bookings]
+
+    async def _show(self, booking: Booking) -> BookingOut:
+        return (await self._show_all([booking]))[0]
 
     async def _valid_quote(self, visitor_id: UUID, quote_id: UUID) -> Quote:
         quote = await self.repo.quote_of(visitor_id, quote_id)
@@ -128,8 +141,9 @@ class BookingService:
     ) -> tuple[list[BookingOut], int]:
         await self.holds.release_of(visitor_id)
         found, total = await self.repo.page_of(visitor_id, filters)
+        shown = await self._show_all(found)
         await self.session.commit()
-        return [BookingOut.of(booking) for booking in found], total
+        return shown, total
 
     async def _mine(self, visitor_id: UUID, number: str) -> Booking:
         """404 for a number that is unknown, malformed or someone else's."""
@@ -143,8 +157,9 @@ class BookingService:
     async def get_mine(self, visitor_id: UUID, number: str) -> BookingOut:
         await self.holds.release_of(visitor_id)
         booking = await self._mine(visitor_id, number)
+        shown = await self._show(booking)
         await self.session.commit()
-        return BookingOut.of(booking)
+        return shown
 
     async def _change(
         self,
@@ -169,8 +184,11 @@ class BookingService:
     async def cancel(self, visitor_id: UUID, number: str, meta: RequestMeta) -> BookingOut:
         """Only while it is unpaid. Its seats are free again."""
         booking = await self._change(visitor_id, number, "cancelled", meta)
+        if await self.repo.has_pending_payment(booking.id):
+            raise ConflictError  # the provider is still deciding
+        shown = await self._show(booking)
         await self.session.commit()
-        return BookingOut.of(booking)
+        return shown
 
     async def request_cancellation(
         self, visitor_id: UUID, number: str, body: CancellationRequestIn, meta: RequestMeta
@@ -179,5 +197,6 @@ class BookingService:
         booking = await self._change(
             visitor_id, number, "cancellation_requested", meta, body.reason
         )
+        shown = await self._show(booking)
         await self.session.commit()
-        return BookingOut.of(booking)
+        return shown

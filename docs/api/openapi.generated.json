@@ -4426,6 +4426,47 @@
         "title": "PasswordConfirmIn",
         "type": "object"
       },
+      "PaymentIn": {
+        "additionalProperties": false,
+        "description": "Which booking, and nothing about the amount.",
+        "properties": {
+          "bookingNumber": {
+            "pattern": "^HST-[A-HJ-NP-Z2-9]{6}$",
+            "title": "Bookingnumber",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bookingNumber"
+        ],
+        "title": "PaymentIn",
+        "type": "object"
+      },
+      "PaymentStartOut": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "paymentId": {
+            "format": "uuid",
+            "title": "Paymentid",
+            "type": "string"
+          },
+          "redirectUrl": {
+            "title": "Redirecturl",
+            "type": "string"
+          }
+        },
+        "required": [
+          "paymentId",
+          "redirectUrl",
+          "expiresAt"
+        ],
+        "title": "PaymentStartOut",
+        "type": "object"
+      },
       "PaymentStatusOut": {
         "properties": {
           "amount": {
@@ -11989,6 +12030,59 @@
         "summary": "Request Cancellation",
         "tags": [
           "bookings"
+        ]
+      }
+    },
+    "/api/v1/payments": {
+      "post": {
+        "operationId": "start_payment_api_v1_payments_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentStartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Payment",
+        "tags": [
+          "payments"
         ]
       }
     },

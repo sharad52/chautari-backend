@@ -86,6 +86,10 @@ class Settings(BaseSettings):
     # Payments
     payment_provider: str = "mock"
     payment_webhook_secret: SecretStr = SecretStr("")
+    # People are only ever sent to these host names (comma separated), always with https.
+    payment_checkout_hosts: str = "checkout.localhost"
+    # Where the test provider for development runs.
+    mock_checkout_url: str = "https://checkout.localhost"
 
     @field_validator("log_level")
     @classmethod
@@ -94,6 +98,11 @@ class Settings(BaseSettings):
         if level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             raise ValueError(f"unknown log level {value!r}")
         return level
+
+    @property
+    def checkout_hosts(self) -> frozenset[str]:
+        hosts = self.payment_checkout_hosts.split(",")
+        return frozenset(host.strip().lower() for host in hosts if host.strip())
 
     @property
     def is_development(self) -> bool:

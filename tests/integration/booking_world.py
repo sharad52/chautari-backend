@@ -99,6 +99,19 @@ class Traveller:
         booking: dict[str, Any] = made.json()
         return booking
 
+    async def send_payment(
+        self, booking: dict[str, Any], key: str | None = None, **more: Any
+    ) -> httpx.Response:
+        body = {"bookingNumber": booking["bookingNumber"]} | more
+        return await self.call("POST", "payments", body, key or str(uuid4()))
+
+    async def pay(self, booking: dict[str, Any]) -> dict[str, Any]:
+        """Start a checkout, not finish it."""
+        made = await self.send_payment(booking)
+        assert made.status_code == 201, made.text
+        payment: dict[str, Any] = made.json()
+        return payment
+
     async def read(self, number: str) -> dict[str, Any]:
         found = await self.call("GET", f"bookings/{number}")
         assert found.status_code == 200, found.text

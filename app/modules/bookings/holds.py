@@ -41,6 +41,10 @@ _ACTIONS = {
 }
 
 
+# Statuses in which nobody is to pay any more, and what the open checkout then says.
+_ENDS_CHECKOUTS = {"expired": "expired", "cancelled": "booking_cancelled"}
+
+
 def seat_state(status: str) -> SeatState:
     """How the seats of a booking with this status count."""
     if status == HELD_STATUS:
@@ -53,6 +57,7 @@ class StatusChanger:
 
     def __init__(self, session: AsyncSession, clock: Clock) -> None:
         self.clock = clock
+        self.repo = BookingRepository(session)
         self.seats = SeatService(session, clock)
         self.audit = AuditService(session, clock)
 
@@ -72,6 +77,9 @@ class StatusChanger:
         booking.status = status
         if status != HELD_STATUS:
             booking.hold_expires_at = None
+        if status in _ENDS_CHECKOUTS:
+            reason = _ENDS_CHECKOUTS[status]
+            await self.repo.end_checkouts(booking.id, reason, self.clock.now())
         booking.updated_at = self.clock.now()
         booking.version += 1
         await self.audit.record(

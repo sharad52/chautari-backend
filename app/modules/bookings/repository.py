@@ -4,12 +4,12 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, delete, exists, func, select, update
+from sqlalchemy import ColumnElement, case, delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import ordering
-from app.modules.bookings.models import HELD_STATUS, Booking, IdempotencyKey, Quote
+from app.modules.bookings.models import HELD_STATUS, Booking, IdempotencyKey, Payment, Quote
 from app.modules.bookings.schemas import BookingFilters
 
 _SORTS = {
@@ -125,6 +125,47 @@ class BookingRepository:
         )
         return [end for end in await self.session.scalars(query) if end is not None]
 
+    # ---- payments
+
+    async def add_payment(self, payment: Payment) -> None:
+        self.session.add(payment)
+        await self.session.flush()
+
+    async def payment(self, payment_id: UUID, *, lock: bool = False) -> Payment:
+        return await self.session.get_one(
+            Payment, payment_id, with_for_update=lock or None, populate_existing=True
+        )
+
+    async def payments_of(self, booking_ids: Sequence[UUID]) -> Sequence[Payment]:
+        """The oldest first."""
+        query = (
+            select(Payment)
+            .where(Payment.booking_id.in_(booking_ids))
+            .order_by(Payment.created_at, Payment.id)
+            .execution_options(populate_existing=True)
+        )
+        return (await self.session.scalars(query)).all()
+
+    async def has_pending_payment(self, booking_id: UUID) -> bool:
+        query = select(Payment.id).where(
+            Payment.booking_id == booking_id, Payment.status == "pending"
+        )
+        return await self.session.scalar(query) is not None
+
+    async def end_checkouts(self, booking_id: UUID, reason: str, now: datetime) -> None:
+        """Nobody is sent to these any more. If one is paid all the same, that money is
+        recorded and has to go back."""
+        await self.session.execute(
+            update(Payment)
+            .where(Payment.booking_id == booking_id, Payment.status == "initiated")
+            .values(
+                status="cancelled",
+                failure_code=case((Payment.expires_at <= now, "expired"), else_=reason),
+                updated_at=now,
+            )
+            .execution_options(synchronize_session=False)
+        )
+
     # ---- holds that have ended
 
     async def departures_with_ended_holds(
@@ -165,6 +206,12 @@ class BookingRepository:
         await self.session.execute(
             update(Booking)
             .where(Booking.visitor_id == visitor_id, Booking.paid_amount == 0)
+            .where(
+                ~exists().where(
+                    Payment.booking_id == Booking.id,
+                    Payment.status.in_(("succeeded", "refunded")),
+                )
+            )
             .values(
                 lead_name="Deleted visitor",
                 lead_email="deleted@deleted.invalid",

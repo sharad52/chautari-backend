@@ -1,4 +1,4 @@
-"""Tables for quotes and bookings. Amounts are minor units (paisa, cents)."""
+"""Tables for quotes, bookings and payments. Amounts are minor units (paisa, cents)."""
 
 from datetime import date, datetime
 from typing import Any
@@ -14,6 +14,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -141,6 +142,54 @@ class Booking(Base):
     created_at: Mapped[datetime] = _when()
     updated_at: Mapped[datetime] = _when()
     version: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class Payment(Base):
+    """One checkout at the provider. No card data, and nothing the provider sent."""
+
+    __tablename__ = "payments"
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_reference"),
+        CheckConstraint(
+            "status IN ('initiated', 'pending', 'succeeded', 'failed', 'cancelled', 'refunded')",
+            name="status_known",
+        ),
+        CheckConstraint("amount > 0", name="amount_positive"),
+        CheckConstraint("currency IN ('NPR', 'USD')", name="currency_known"),
+        CheckConstraint(
+            "status NOT IN ('succeeded', 'refunded') OR verified_at IS NOT NULL",
+            name="paid_is_verified",
+        ),
+        Index("ix_payments_booking_id_created_at", "booking_id", "created_at"),
+        # A booking has at most one payment that may still succeed.
+        Index(
+            "uq_payments_one_open",
+            "booking_id",
+            unique=True,
+            postgresql_where=text("status IN ('initiated', 'pending')"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=new_id)
+    booking_id: Mapped[UUID] = mapped_column(ForeignKey("bookings.id", ondelete="RESTRICT"))
+    provider: Mapped[str] = mapped_column(String(30))
+    provider_reference: Mapped[str | None] = mapped_column(String(100))
+    status: Mapped[str] = mapped_column(String(20))
+    amount: Mapped[int] = mapped_column(BigInteger)
+    currency: Mapped[str] = mapped_column(String(3))
+    checkout_url: Mapped[str | None] = mapped_column(Text)
+    failure_code: Mapped[str | None] = mapped_column(String(50))
+    expires_at: Mapped[datetime] = _when()
+    verified_at: Mapped[datetime | None] = _when(nullable=True)
+    created_at: Mapped[datetime] = _when()
+    updated_at: Mapped[datetime] = _when()
+
+    def shown(self, now: datetime) -> tuple[str, str | None]:
+        """Status and failure code. A checkout nobody finished in time has ended, also
+        before anything has written that down."""
+        if self.status == "initiated" and self.expires_at <= now:
+            return "cancelled", "expired"
+        return self.status, self.failure_code
 
 
 class IdempotencyKey(Base):

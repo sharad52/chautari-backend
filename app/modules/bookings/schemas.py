@@ -1,6 +1,7 @@
 """Bodies of /bookings and /payments, matching docs/api/openapi.yaml. No request has a
 price: a client that sends one gets 422."""
 
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
@@ -10,7 +11,7 @@ from pydantic import Field
 from app.core.fields import MoneyOut, Phone, free_text
 from app.core.pagination import PageMetaOut, PageParams
 from app.core.schemas import Email, FullName, RequestModel, ResponseModel, SparseModel
-from app.modules.bookings.models import Booking, Quote
+from app.modules.bookings.models import Booking, Payment, Quote
 
 
 class QuoteIn(RequestModel):
@@ -102,6 +103,31 @@ class PaymentStatusOut(ResponseModel):
     verified_at: datetime | None
     failure_code: str | None
 
+    @classmethod
+    def of(cls, payment: Payment, now: datetime) -> Self:
+        status, failure_code = payment.shown(now)
+        return cls.model_validate(
+            {
+                "id": payment.id,
+                "status": status,
+                "amount": {"amount": payment.amount, "currency": payment.currency},
+                "verified_at": payment.verified_at,
+                "failure_code": failure_code,
+            }
+        )
+
+
+class PaymentIn(RequestModel):
+    """Which booking, and nothing about the amount."""
+
+    booking_number: Annotated[str, Field(pattern=r"^HST-[A-HJ-NP-Z2-9]{6}$")]
+
+
+class PaymentStartOut(ResponseModel):
+    payment_id: UUID
+    redirect_url: str
+    expires_at: datetime
+
 
 class BookingOut(SparseModel, ResponseModel):
     id: UUID
@@ -123,7 +149,7 @@ class BookingOut(SparseModel, ResponseModel):
     version: int
 
     @classmethod
-    def of(cls, booking: Booking) -> Self:
+    def of(cls, booking: Booking, payments: Sequence[Payment], now: datetime) -> Self:
         def money(amount: int) -> MoneyOut:
             return MoneyOut.model_validate({"amount": amount, "currency": booking.price_currency})
 
@@ -153,7 +179,7 @@ class BookingOut(SparseModel, ResponseModel):
                 "total": money(booking.total_amount),
                 "amount_paid": money(booking.paid_amount),
                 "cancellation_request": request,
-                "payments": [],
+                "payments": [PaymentStatusOut.of(payment, now) for payment in payments],
             }
         )
 
