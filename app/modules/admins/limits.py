@@ -17,6 +17,7 @@ MFA_IP = Limit("admin_mfa_ip", 30, 900)
 CODES_PER_ACCOUNT = Limit("admin_codes", 30, 3600)
 CODE_FAILURES = "admin_mfa"  # reserve_attempt; subject: admin id and IP
 REAUTH_FAILURES = "admin_reauth"  # reserve_attempt; subject: session id
+PASSWORD_FAILURES = "admin_password"  # noqa: S105  # reserve_attempt; subject: admin id
 # The first challenge's five tries have no wait between them (SA-05).
 CODE_FREE_FAILURES = 5
 CODE_MAX_FAILURES = 10

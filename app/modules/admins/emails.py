@@ -12,6 +12,7 @@ from app.core.outbox import OutboxContext, register_handler
 from app.modules.admins.models import AdminSession, AdminUser
 
 PASSWORD_CHANGED = "admin.password_changed"  # noqa: S105  # a message kind
+PASSWORD_CHANGED_HERE = "admin.password_changed_here"  # noqa: S105
 MFA_RESET = "admin.mfa_reset"
 FAILED_SIGN_INS = "admin.failed_sign_ins"
 MFA_ENROLLED = "admin.mfa_enrolled"
@@ -22,6 +23,11 @@ NOTICES = {
     PASSWORD_CHANGED: (
         "Your admin password was changed",
         "The password of your admin account was changed, and every session was ended.",
+    ),
+    PASSWORD_CHANGED_HERE: (
+        "Your admin password was changed",
+        "The password of your admin account was changed in the admin panel, and every other "
+        "session was ended.",
     ),
     MFA_RESET: (
         "Your authenticator was reset",

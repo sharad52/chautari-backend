@@ -167,12 +167,17 @@ class AdminRepository:
         )
         return bool(await self.session.scalar(select(earlier.exists() & ~same.exists())))
 
-    async def revoke_sessions(self, admin_id: UUID, *, reason: str, now: datetime) -> None:
-        await self.session.execute(
+    async def revoke_sessions(
+        self, admin_id: UUID, *, reason: str, now: datetime, keep: UUID | None = None
+    ) -> None:
+        statement = (
             update(AdminSession)
             .where(AdminSession.admin_id == admin_id, AdminSession.revoked_at.is_(None))
             .values(revoked_at=now, revoked_reason=reason)
         )
+        if keep is not None:
+            statement = statement.where(AdminSession.id != keep)
+        await self.session.execute(statement)
 
     # Second factor
 

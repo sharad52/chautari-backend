@@ -8428,6 +8428,40 @@
         ]
       }
     },
+    "/api/v1/admin/auth/password": {
+      "post": {
+        "operationId": "change_password_api_v1_admin_auth_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Password",
+        "tags": [
+          "admin auth"
+        ]
+      }
+    },
     "/api/v1/admin/auth/reauth": {
       "post": {
         "operationId": "reauth_api_v1_admin_auth_reauth_post",

@@ -28,6 +28,7 @@ from app.core.outbox import close_queue
 from app.core.redis import create_redis
 from app.core.services import Services, build_services
 from app.modules.admins.router import router as admins_router
+from app.modules.admins.security_router import router as admin_security_router
 from app.modules.audit.router import router as audit_router
 from app.modules.bookings.admin_router import admin_router as bookings_admin_router
 from app.modules.bookings.payments_router import router as payments_router
@@ -64,6 +65,7 @@ def build_api_router() -> APIRouter:
     api.include_router(bookings_admin_router)
     api.include_router(visitors_admin_router)
     api.include_router(admins_router)
+    api.include_router(admin_security_router)
     api.include_router(audit_router)
     api.include_router(media_router)
     api.include_router(catalog_admin_router)

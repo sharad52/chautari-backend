@@ -10,8 +10,8 @@ from fastapi import Depends
 
 from app.core.bff import RequestMeta, RequestMetaDep
 from app.core.errors import ErrorCode, ForbiddenError
+from app.modules.admins.actions import actor_of
 from app.modules.admins.models import AdminUser
-from app.modules.admins.service import actor_of
 from app.modules.admins.sessions import CurrentAdminDep, RecentReauthDep
 from app.modules.audit.service import AuditService, Change
 

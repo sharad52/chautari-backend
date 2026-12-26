@@ -12,9 +12,9 @@ from app.core.clock import Clock
 from app.core.content import check_version
 from app.core.errors import ConflictError, ErrorCode, NotFoundError
 from app.core.outbox import add_outbox_message
+from app.modules.admins.actions import actor_of
 from app.modules.admins.contact import active_admin_ids
 from app.modules.admins.editor import Editor
-from app.modules.admins.service import actor_of
 from app.modules.bookings.emails import BOOKING_DECIDED, REFUND_DECIDED
 from app.modules.bookings.holds import StatusChanger, moves_of
 from app.modules.bookings.models import Booking, Payment

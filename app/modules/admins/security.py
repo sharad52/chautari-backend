@@ -1,0 +1,68 @@
+"""My security: what a signed-in superadmin changes about their own access (F§13).
+
+Each public method is one transaction with its audit entry. Lock order: admin, session.
+"""
+
+from app.core.bff import RequestMeta
+from app.core.errors import ErrorCode, FieldError, UnauthorizedError, ValidationFailedError
+from app.core.outbox import add_outbox_message
+from app.modules.admins import emails
+from app.modules.admins.actions import AdminActions
+from app.modules.admins.limits import PASSWORD_FAILURES
+from app.modules.admins.models import AdminSession, AdminUser
+from app.modules.admins.sessions import CurrentAdmin
+
+BREACHED_MESSAGE = "This password has appeared in a data breach. Choose a different one."
+
+
+def _refused(path: str, code: str, message: str) -> ValidationFailedError:
+    return ValidationFailedError(fields=[FieldError(path=path, code=code, message=message)])
+
+
+class AdminSecurityService(AdminActions):
+    async def _locked(self, current: CurrentAdmin) -> tuple[AdminUser, AdminSession]:
+        """The admin and this session, locked. Refused if either ended meanwhile."""
+        admin = await self.repo.by_id(current.admin.id, for_update=True)
+        session = await self.repo.lock_session(current.session.id)
+        if (
+            admin is None
+            or admin.status != "active"
+            or session is None
+            or session.revoked_at is not None
+        ):
+            raise UnauthorizedError(code=ErrorCode.SESSION_EXPIRED)
+        return admin, session
+
+    async def change_password(
+        self, current: CurrentAdmin, current_password: str, new_password: str, meta: RequestMeta
+    ) -> None:
+        """The current password is the re-auth. Every other session ends."""
+        action = "admin.password.change"
+        incorrect = _refused("currentPassword", "incorrect", "This is not your current password.")
+        subject = str(current.admin.id)
+        await self.limiter.reserve_attempt(PASSWORD_FAILURES, subject)
+        checked_hash = current.admin.password_hash
+        if not await self.services.hasher.verify(checked_hash, current_password):
+            await self._record_failure(current.admin, action, meta, account=current.admin.email)
+            raise incorrect
+        await self.limiter.reset(PASSWORD_FAILURES, subject)
+        if new_password == current_password:
+            raise _refused("newPassword", "reused", "Choose a password you do not use now.")
+        if await self.services.breach_checker.is_breached(new_password):
+            raise _refused("newPassword", "breached", BREACHED_MESSAGE)
+        password_hash = await self.services.hasher.hash(new_password)
+        admin, session = await self._locked(current)
+        if admin.password_hash != checked_hash:  # changed during the check
+            raise incorrect
+        now = self.services.clock.now()
+        admin.password_hash = password_hash
+        admin.updated_at = now
+        # A sign-in that got past the old password must start again too.
+        await self.repo.delete_challenges(admin.id)
+        await self.repo.revoke_sessions(
+            admin.id, reason="password_change", now=now, keep=session.id
+        )
+        about = {"admin_id": str(admin.id)}
+        await add_outbox_message(self.session, emails.PASSWORD_CHANGED_HERE, about)
+        await self._record(admin, action, "success", meta)
+        await self._commit_and_kick()

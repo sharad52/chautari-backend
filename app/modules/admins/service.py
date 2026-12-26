@@ -6,34 +6,24 @@ Lock order: admin, challenge, session.
 
 import secrets
 from datetime import datetime, timedelta
-from typing import Any, Literal
-
-from saq import Queue
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Any
 
 from app.core import crypto, totp
 from app.core.bff import RequestMeta
-from app.core.config import Settings
 from app.core.errors import ErrorCode, ForbiddenError, UnauthorizedError
-from app.core.ids import new_id
-from app.core.outbox import add_outbox_message, kick_relay
-from app.core.ratelimit import RateLimiter
+from app.core.outbox import add_outbox_message
 from app.core.security import (
     IssuedTokens,
     TokenPrefix,
     hash_token,
     ip_prefix,
-    keyed_hash,
     new_token,
 )
-from app.core.services import Services
 from app.modules.admins import emails
+from app.modules.admins.actions import AdminActions
 from app.modules.admins.limits import (
     CODE_FAILURES,
-    CODE_FREE_FAILURES,
-    CODE_MAX_FAILURES,
     CODES_PER_ACCOUNT,
-    FAILURE_ALERT,
     LOGIN_FAILURES,
     LOGIN_IP,
     LOGIN_NETWORK,
@@ -42,9 +32,7 @@ from app.modules.admins.limits import (
     REFRESH_IP,
 )
 from app.modules.admins.models import AdminMfaChallenge, AdminUser
-from app.modules.admins.repository import AdminRepository
-from app.modules.admins.sessions import AdminSessionService, CurrentAdmin, RefreshReusedError
-from app.modules.audit.service import SYSTEM, Actor, AuditService
+from app.modules.admins.sessions import CurrentAdmin, RefreshReusedError
 
 CHALLENGE_LIFETIME = timedelta(minutes=5)
 REAUTH_LIFETIME = timedelta(minutes=5)
@@ -58,56 +46,7 @@ def new_recovery_code() -> str:
     return f"{letters[:5]}-{letters[5:]}"
 
 
-def actor_of(admin: AdminUser) -> Actor:
-    return Actor("admin", admin.id, admin.name)
-
-
-class AdminAuthService:
-    def __init__(  # the collaborators, all injected
-        self,
-        session: AsyncSession,
-        services: Services,
-        settings: Settings,
-        limiter: RateLimiter,
-        queue: Queue,
-    ) -> None:
-        self.session = session
-        self.services = services
-        self.settings = settings
-        self.limiter = limiter
-        self.queue = queue
-        self.repo = AdminRepository(session)
-        self.audit = AuditService(session, services.clock)
-        self.sessions = AdminSessionService(self.repo, settings, services.clock)
-
-    async def _commit_and_kick(self) -> None:
-        await self.session.commit()
-        await kick_relay(self.queue)
-
-    async def _record(
-        self,
-        admin: AdminUser | None,
-        action: str,
-        outcome: Literal["success", "failure"],
-        meta: RequestMeta,
-    ) -> None:
-        await self.audit.record(actor_of(admin) if admin else SYSTEM, action, outcome, meta=meta)
-
-    async def _record_failure(
-        self, admin: AdminUser | None, action: str, meta: RequestMeta, *, account: str
-    ) -> None:
-        """Commit the audit entry, and warn the owner at the fifth failure in 15 minutes.
-        An unknown account does the same work: its message finds nobody to email."""
-        await self._record(admin, action, "failure", meta)
-        await self.session.commit()
-        failures = await self.limiter.count(FAILURE_ALERT, account)
-        if failures == FAILURE_ALERT.limit:
-            admin_id = admin.id if admin else new_id()
-            await add_outbox_message(
-                self.session, emails.FAILED_SIGN_INS, {"admin_id": str(admin_id)}
-            )
-            await self._commit_and_kick()
-
+class AdminAuthService(AdminActions):
     async def login(
         self, email: str, password: str, meta: RequestMeta
     ) -> tuple[str, AdminMfaChallenge, AdminUser]:
@@ -168,32 +107,6 @@ class AdminAuthService:
         ):
             raise UnauthorizedError
         return challenge, admin
-
-    def _accept_code(self, admin: AdminUser, secret: str, code: str) -> bool:
-        """True for a code of a time step newer than the last one used, anywhere. The
-        caller holds the lock on the admin, so one code cannot pass twice."""
-        step = totp.matching_step(secret, code, self.services.clock.now())
-        if step is None or (admin.totp_last_step is not None and step <= admin.totp_last_step):
-            return False
-        admin.totp_last_step = step
-        return True
-
-    def _recovery_hash(self, code: str) -> bytes:
-        return keyed_hash(self.settings.session_token_key, "recovery", code)
-
-    async def _count_code(
-        self, admin: AdminUser, meta: RequestMeta, *, recovery: bool = False
-    ) -> str:
-        """Count a code before it is checked. The subject to reset after a right one.
-        Recovery codes are too long to guess, so they skip the account's limit: the owner
-        can still sign in while someone else uses it up."""
-        subject = f"{admin.id}|{meta.limit_ip}"
-        await self.limiter.reserve_attempt(
-            CODE_FAILURES, subject, free=CODE_FREE_FAILURES, max_failures=CODE_MAX_FAILURES
-        )
-        if not recovery:
-            await self.limiter.hit(CODES_PER_ACCOUNT, str(admin.id))
-        return subject
 
     async def _sign_in(
         self, admin: AdminUser, challenge: AdminMfaChallenge, meta: RequestMeta

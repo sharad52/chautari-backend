@@ -6,7 +6,14 @@ from uuid import UUID
 
 from pydantic import BeforeValidator, Field, model_validator
 
-from app.core.schemas import GivenPassword, RequestModel, ResponseModel, Token, TokenPairOut
+from app.core.schemas import (
+    GivenPassword,
+    NewPassword,
+    RequestModel,
+    ResponseModel,
+    Token,
+    TokenPairOut,
+)
 
 
 def _tidy(value: object) -> object:
@@ -50,6 +57,11 @@ class ReauthIn(RequestModel):
             msg = "Send either password or code."
             raise ValueError(msg)
         return self
+
+
+class ChangePasswordIn(RequestModel):
+    current_password: GivenPassword
+    new_password: NewPassword
 
 
 class MfaChallengeOut(ResponseModel):
