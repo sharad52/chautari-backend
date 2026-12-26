@@ -1,4 +1,5 @@
-"""Every /auth operation of docs/api/openapi.yaml, compared with what the app serves.
+"""Every sign-in operation of docs/api/openapi.yaml, visitor and superadmin, compared
+with what the app serves.
 
 The app's side comes from the running code (`create_app().openapi()`), not from the
 exported file, so it cannot be out of date.
@@ -30,11 +31,24 @@ def served() -> Json:
     return create_app(make_settings()).openapi()
 
 
+AUTH_PATHS = ("/auth/", "/admin/auth/")
+# In the contract, not built yet: this list must only get shorter.
+NOT_BUILT = {
+    ("post", "/admin/auth/password"),
+    ("post", "/admin/auth/mfa/recovery-codes"),
+    ("get", "/admin/auth/sessions"),
+    ("post", "/admin/auth/sessions/revoke-others"),
+    ("post", "/admin/auth/mfa/rotate"),
+    ("post", "/admin/auth/mfa/rotate/confirm"),
+    ("delete", "/admin/auth/sessions/{id}"),
+}
+
+
 def auth_operations(document: Json, prefix: str = "") -> dict[tuple[str, str], Json]:
     return {
         (method, path.removeprefix(prefix)): operation
         for path, item in document["paths"].items()
-        if path.startswith(f"{prefix}/auth/")
+        if path.removeprefix(prefix).startswith(AUTH_PATHS)
         for method, operation in item.items()
         if method in METHODS
     }
@@ -64,11 +78,13 @@ def success(operation: Json) -> dict[str, Json]:
     return {code: body for code, body in operation["responses"].items() if code.startswith("2")}
 
 
-OPERATIONS = auth_operations(contract())
+IN_CONTRACT = auth_operations(contract())
+OPERATIONS = {key: value for key, value in IN_CONTRACT.items() if key not in NOT_BUILT}
 
 
-def test_all_13_operations_are_compared_and_nothing_else_is_served() -> None:
-    assert len(OPERATIONS) == 13
+def test_all_21_operations_are_compared_and_nothing_else_is_served() -> None:
+    assert set(IN_CONTRACT) >= NOT_BUILT
+    assert len(OPERATIONS) == 21
     assert set(auth_operations(served(), "/api/v1")) == set(OPERATIONS)
 
 

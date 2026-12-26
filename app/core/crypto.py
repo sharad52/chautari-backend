@@ -8,12 +8,24 @@ class DecryptionError(Exception):
     """The value was not encrypted with this key: MFA_ENCRYPTION_KEY probably changed."""
 
 
+class KeyNotUsableError(Exception):
+    def __init__(self) -> None:
+        super().__init__("MFA_ENCRYPTION_KEY is not a Fernet key: see .env.example")
+
+
+def _fernet(key: SecretStr) -> Fernet:
+    try:
+        return Fernet(key.get_secret_value())
+    except ValueError:
+        raise KeyNotUsableError from None
+
+
 def encrypt(key: SecretStr, value: str) -> bytes:
-    return Fernet(key.get_secret_value()).encrypt(value.encode())
+    return _fernet(key).encrypt(value.encode())
 
 
 def decrypt(key: SecretStr, value: bytes) -> str:
     try:
-        return Fernet(key.get_secret_value()).decrypt(value).decode()
+        return _fernet(key).decrypt(value).decode()
     except InvalidToken as exc:
         raise DecryptionError from exc

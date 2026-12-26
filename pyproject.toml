@@ -100,6 +100,8 @@ markers = ["integration: runs against real PostgreSQL and Redis (see tests/backe
 [tool.coverage.run]
 source = ["app"]
 branch = true
+# SQLAlchemy's async code runs in greenlets: without this, covered lines look missed.
+concurrency = ["thread", "greenlet"]
 
 [tool.coverage.report]
 show_missing = true

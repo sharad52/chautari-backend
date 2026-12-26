@@ -59,3 +59,9 @@ def test_encryption_round_trip_hides_the_value_and_needs_the_key() -> None:
     assert crypto.decrypt(key, stored) == RFC_SECRET
     with pytest.raises(crypto.DecryptionError):
         crypto.decrypt(SecretStr(random_fernet_key()), stored)
+
+
+def test_an_unusable_key_names_the_setting_but_not_its_value() -> None:
+    with pytest.raises(crypto.KeyNotUsableError, match="MFA_ENCRYPTION_KEY") as caught:
+        crypto.encrypt(SecretStr("change-me"), RFC_SECRET)
+    assert "change-me" not in str(caught.value)

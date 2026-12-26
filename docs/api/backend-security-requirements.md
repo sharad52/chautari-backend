@@ -61,18 +61,18 @@ Visitor and superadmin sessions share no table, token format or dependency.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| SS-01 | Visitor and admin sessions live in separate tables, with separate token prefixes and separate FastAPI dependencies. No code path accepts either kind. | A§5, CLAUDE.md | Partial: visitor side done (tests); admin side is to do (admin login) |
-| SS-02 | Tokens are opaque random values (at least 256 bits from `secrets`), 32–512 characters, never JWTs. The response carries the raw token; the database stores only its SHA-256 hash. Look up by hash. | API `TokenPair`, A§5, A§10, CLAUDE.md | Partial: visitor side done (tests); admin side is to do (admin login) |
-| SS-03 | Lifetimes: visitor access 15 min; visitor session 30 days sliding, 90 days absolute. Admin access 5 min; admin session 15 min idle, 8 h absolute. The server enforces them on every request; client timers are a convenience. | A§5 | Partial: visitor side done (tests); admin side is to do (admin login) |
-| SS-04 | `GET /admin/auth/me` returns `idleExpiresAt`, `absoluteExpiresAt` and `reauthUntil` so the client can warn. Calling `/admin/auth/me` itself counts as activity. | API `AdminMe`, A§5 | To do (admin login) |
-| SS-05 | Refresh tokens rotate on every use. Reusing an old refresh token revokes the whole family, except within 30 s of rotation, when the previous token returns the same new pair (two tabs). | API `POST /auth/refresh`, `POST /admin/auth/refresh`, A§5 | Partial: visitor side done (tests); admin side is to do (admin login) |
-| SS-06 | Admin refresh fails after 15 min idle or 8 h in total with **401** `session_expired`. | API `POST /admin/auth/refresh` | To do (admin login) |
-| SS-07 | Every `/api/v1/admin/*` endpoint except the login, MFA and refresh steps needs an access token with audience `admin` and role `superadmin`. A visitor token gets **403** `forbidden`; no token or an unknown token gets **401** `unauthorized`. | API `adminBearer`, A§5 | To do (admin login) |
+| SS-01 | Visitor and admin sessions live in separate tables, with separate token prefixes and separate FastAPI dependencies. No code path accepts either kind. | A§5, CLAUDE.md | **Done** (tests) |
+| SS-02 | Tokens are opaque random values (at least 256 bits from `secrets`), 32–512 characters, never JWTs. The response carries the raw token; the database stores only its SHA-256 hash. Look up by hash. | API `TokenPair`, A§5, A§10, CLAUDE.md | **Done** (tests) |
+| SS-03 | Lifetimes: visitor access 15 min; visitor session 30 days sliding, 90 days absolute. Admin access 5 min; admin session 15 min idle, 8 h absolute. The server enforces them on every request; client timers are a convenience. | A§5 | **Done** (tests) |
+| SS-04 | `GET /admin/auth/me` returns `idleExpiresAt`, `absoluteExpiresAt` and `reauthUntil` so the client can warn. Calling `/admin/auth/me` itself counts as activity. | API `AdminMe`, A§5 | **Done** (test) |
+| SS-05 | Refresh tokens rotate on every use. Reusing an old refresh token revokes the whole family, except within 30 s of rotation, when the previous token returns the same new pair (two tabs). | API `POST /auth/refresh`, `POST /admin/auth/refresh`, A§5 | **Done** (tests) |
+| SS-06 | Admin refresh fails after 15 min idle or 8 h in total with **401** `session_expired`. | API `POST /admin/auth/refresh` | **Done** (test) |
+| SS-07 | Every `/api/v1/admin/*` endpoint except the login, MFA and refresh steps needs an access token with audience `admin` and role `superadmin`. A visitor token gets **403** `forbidden`; no token or an unknown token gets **401** `unauthorized`. | API `adminBearer`, A§5 | **Done** (test that walks every admin route) |
 | SS-08 | A visitor token is valid only on endpoints marked `visitorBearer`. An admin token on a visitor endpoint gets **403** `forbidden`, decided on its prefix alone. | A§5 (separate audiences), F§6 | **Done** (test) |
-| SS-09 | Logout revokes the session family (`POST /auth/logout`, `/admin/auth/logout`). `POST /auth/logout-all` revokes every visitor session. `DELETE /admin/auth/sessions/{id}` revokes one admin session; another admin's session id gets 404. | API | Partial: visitor side done (tests); admin side is to do (admin login) |
-| SS-10 | Changing a password revokes every **other** session of that account; resetting a password revokes **all** of them. Disabling a visitor or an admin revokes all of theirs. | API `/auth/change-password`, `/auth/reset-password`, `/admin/auth/password`, `/admin/visitors/{id}/disable`, A§5 | Partial: visitor password change and reset done (tests); disabling and the admin side are to do |
-| SS-11 | Sessions are stored in PostgreSQL, so losing Redis does not sign anyone out or lose a revocation. | CLAUDE.md | Partial: visitor side done (tests); admin side is to do (admin login) |
-| SS-12 | `GET /admin/auth/sessions` shows `ipPrefix` and a `userAgent` of at most 200 characters, never the full IP. | API `SessionInfo` | To do (admin login) |
+| SS-09 | Logout revokes the session family (`POST /auth/logout`, `/admin/auth/logout`). `POST /auth/logout-all` revokes every visitor session. `DELETE /admin/auth/sessions/{id}` revokes one admin session; another admin's session id gets 404. | API | Partial: logout and logout-all done (tests); ending one admin session from the list is to do (my security) |
+| SS-10 | Changing a password revokes every **other** session of that account; resetting a password revokes **all** of them. Disabling a visitor or an admin revokes all of theirs. | API `/auth/change-password`, `/auth/reset-password`, `/admin/auth/password`, `/admin/visitors/{id}/disable`, A§5 | Partial: visitor passwords, admin reset and admin disable done (tests); the admin password change and disabling a visitor are to do |
+| SS-11 | Sessions are stored in PostgreSQL, so losing Redis does not sign anyone out or lose a revocation. | CLAUDE.md | **Done** (tests) |
+| SS-12 | `GET /admin/auth/sessions` shows `ipPrefix` and a `userAgent` of at most 200 characters, never the full IP. | API `SessionInfo` | To do (my security) |
 
 **Tests:** a visitor token on every admin route gets 403 (SS-07). A refresh
 token reused after 31 s revokes the family, and reuse within 30 s does not
@@ -100,18 +100,18 @@ injected clock (SS-03).
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| SA-01 | No HTTP endpoint creates a superadmin, grants the role or resets an admin password or MFA. The CLI does these, with the password typed at a hidden prompt (never as an argument). | API `info.description`, A§3, A§7 AdminUser, CLAUDE.md | To do (admin login) |
-| SA-02 | `POST /admin/auth/login` checks the password and returns only a pending-MFA token (5 min). That token is valid only for `/admin/auth/mfa/verify`, `/mfa/enrol` and `/mfa/enrol/confirm`; it opens nothing else. | API, A§5 | To do |
-| SA-03 | Admin login failures are as enumeration-safe as visitor ones: **401** `invalid_credentials`, with a dummy hash for unknown emails. | A§6.2, A§10 | To do |
-| SA-04 | TOTP: 6 digits, 30 s step, ±1 step of drift. A code already used is rejected (replay). The TOTP secret is stored encrypted with `MFA_ENCRYPTION_KEY` (Fernet). | A§6.2, CLAUDE.md, `.env.example` | Partial: the key is validated at startup; the rest is to do |
-| SA-05 | Wrong-code attempts are limited per pending-MFA token. When the limit is reached, the token is revoked and the admin starts again at the password. Wrong codes get **401** `invalid_mfa_code`. | A§6.2 | To do |
-| SA-06 | Ten recovery codes, format `XXXXX-XXXXX` from `A-Z2-9`, single use, stored hashed, shown once. `POST /admin/auth/mfa/recovery-codes` replaces all ten and needs re-auth. | API `RecoveryCodes`, `MfaVerifyRequest`, A§7 | To do |
-| SA-07 | Enrolment in the browser is allowed only within 24 h of creation by the CLI. After that, `/mfa/enrol` and `/mfa/enrol/confirm` get **403** `forbidden` and the CLI's `reset-mfa` is needed. | API (403 on enrol), A§14 Q2 | To do |
-| SA-08 | Re-auth: `POST /admin/auth/reauth` accepts the password or a TOTP code and sets `reauthUntil` to now + 5 min on that session only. The actions below get **403** `reauth_required` without it. | API `/admin/auth/reauth`, A§9 | To do |
-| SA-09 | Actions that need re-auth: every `DELETE` on content, departures and media; admin cancellation of a confirmed booking; visitor disable and enable; new recovery codes; moving to a new authenticator (F§13). For the admin password change, the current password is the re-auth. | API summaries, A§7 Booking, A§9 | To do |
-| SA-10 | Repeated admin login failures trigger an alert email to the admin. Every new-device admin login sends an email. | A§10, A§14 Q5 | To do |
-| SA-11 | Admin login fails closed: if Redis (rate limiting) is unavailable, `/admin/auth/login`, `/mfa/verify` and `/reauth` return **503** `server` rather than skip the limit. | Your backend architecture request | To do |
-| SA-12 | The CLI refuses to disable the last active superadmin unless forced. Every CLI action writes the audit log. | Your superadmin request | To do |
+| SA-01 | No HTTP endpoint creates a superadmin, grants the role or resets an admin password or MFA. The CLI does these, with the password typed at a hidden prompt (never as an argument). | API `info.description`, A§3, A§7 AdminUser, CLAUDE.md | **Done** (tests) |
+| SA-02 | `POST /admin/auth/login` checks the password and returns only a pending-MFA token (5 min). That token is valid only for `/admin/auth/mfa/verify`, `/mfa/enrol` and `/mfa/enrol/confirm`; it opens nothing else. | API, A§5 | **Done** (tests) |
+| SA-03 | Admin login failures are as enumeration-safe as visitor ones: **401** `invalid_credentials`, with a dummy hash for unknown emails. | A§6.2, A§10 | **Done** (test) |
+| SA-04 | TOTP: 6 digits, 30 s step, ±1 step of drift. A code already used is rejected (replay). The TOTP secret is stored encrypted with `MFA_ENCRYPTION_KEY` (Fernet). | A§6.2, CLAUDE.md, `.env.example` | **Done** (tests, RFC 6238 vectors) |
+| SA-05 | Wrong-code attempts are limited per pending-MFA token. When the limit is reached, the token is revoked and the admin starts again at the password. Wrong codes get **401** `invalid_mfa_code`. | A§6.2 | **Done** (tests): 5 codes per token, and 10 per account and IP in 15 min and 30 per account per hour across tokens |
+| SA-06 | Ten recovery codes, format `XXXXX-XXXXX` from `A-Z2-9`, single use, stored hashed, shown once. `POST /admin/auth/mfa/recovery-codes` replaces all ten and needs re-auth. | API `RecoveryCodes`, `MfaVerifyRequest`, A§7 | Partial: codes at enrolment done (tests); replacing all ten is to do (my security) |
+| SA-07 | Enrolment in the browser is allowed only within 24 h of creation by the CLI. After that, `/mfa/enrol` and `/mfa/enrol/confirm` get **403** `forbidden` and the CLI's `reset-mfa` is needed. | API (403 on enrol), A§14 Q2 | **Done** (tests) |
+| SA-08 | Re-auth: `POST /admin/auth/reauth` accepts the password or a TOTP code and sets `reauthUntil` to now + 5 min on that session only. The actions below get **403** `reauth_required` without it. | API `/admin/auth/reauth`, A§9 | **Done** (tests) |
+| SA-09 | Actions that need re-auth: every `DELETE` on content, departures and media; admin cancellation of a confirmed booking; visitor disable and enable; new recovery codes; moving to a new authenticator (F§13). For the admin password change, the current password is the re-auth. | API summaries, A§7 Booking, A§9 | Partial: the check (`RecentReauthDep`) is built and tested; each action adds it with its module |
+| SA-10 | Repeated admin login failures trigger an alert email to the admin. Every new-device admin login sends an email. | A§10, A§14 Q5 | **Done** (tests): the alert counts wrong passwords and codes per account over all addresses |
+| SA-11 | Admin login fails closed: if Redis (rate limiting) is unavailable, `/admin/auth/login`, `/mfa/verify` and `/reauth` return **503** `server` rather than skip the limit. | Your backend architecture request | **Done** (test, for login) |
+| SA-12 | The CLI refuses to disable the last active superadmin unless forced. Every CLI action writes the audit log. | Your superadmin request | **Done** (tests) |
 
 ## 5. Rate limits and bot checks
 
@@ -121,13 +121,13 @@ not in the sources; they were decided in §15 D1.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| RL-01 | Limits apply per account and per client IP, and per network (/24, /48) for login and signup. | A§10 | Partial: visitor limits done (tests), per IPv4 address or IPv6 /64, and 100 per network per hour for signup, resend and forgot-password as for login (D1 sets no number for those); admin is to do |
-| RL-02 | Progressive delays key on account **and** IP together, so an attacker elsewhere cannot lock the owner out. There is no hard account lockout. | A§10 | Partial: visitor side done (tests); admin side is to do (admin login) |
+| RL-01 | Limits apply per account and per client IP, and per network (/24, /48) for login and signup. | A§10 | **Done** for sign-in (tests), per IPv4 address or IPv6 /64, and 100 per network per hour for logins, signup, resend and forgot-password (D1 sets no number for the last three) |
+| RL-02 | Progressive delays key on account **and** IP together, so an attacker elsewhere cannot lock the owner out. There is no hard account lockout. | A§10 | **Done** (tests) |
 | RL-03 | A **429** carries `Retry-After` (whole seconds, at least 1) and `retryAfter` in the body with the same value. | API `RateLimited`, `Problem` | **Done** (`RateLimitedError`, test) |
 | RL-04 | Counters are atomic (one Redis script or transaction per check), so parallel requests cannot pass the limit. | Your visitor auth request | **Done** (parallel tests) |
 | RL-05 | When patterns look automated, the backend answers **401** with `captchaRequired: true` and from then on needs a valid `captchaToken`. The provider is chosen with the frontend; until then the backend never sets `captchaRequired` (§15 D4). | API `Problem.captchaRequired`, `LoginRequest.captchaToken`, A§10 | To do |
-| RL-06 | Endpoints with a 429 in the contract: all of `/auth/*` except `logout`, `logout-all` and `GET`/`PATCH /auth/me`; all of `/admin/auth/*` up to `password`; `POST /bookings/quote`, `POST /bookings`, `POST /payments`, `POST /payments/{id}/return`; `POST /admin/media`. | API | Partial: `/auth/*` done; the rest is to do with its module |
-| RL-07 | Visitor limits fail open when Redis is down (log and alert); admin limits fail closed (SA-11). | Your architecture request, CLAUDE.md (Redis is not the source of truth) | Partial: visitor limits fail open (test); the fail-closed mode is built and tested, and admin login will use it |
+| RL-06 | Endpoints with a 429 in the contract: all of `/auth/*` except `logout`, `logout-all` and `GET`/`PATCH /auth/me`; all of `/admin/auth/*` up to `password`; `POST /bookings/quote`, `POST /bookings`, `POST /payments`, `POST /payments/{id}/return`; `POST /admin/media`. | API | Partial: `/auth/*` and the built `/admin/auth/*` done; the rest is to do with its module |
+| RL-07 | Visitor limits fail open when Redis is down (log and alert); admin limits fail closed (SA-11). | Your architecture request, CLAUDE.md (Redis is not the source of truth) | **Done** (tests) |
 
 ## 6. Access control and input
 
@@ -219,9 +219,9 @@ not in the sources; they were decided in §15 D1.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| AU-01 | The audit log is append-only: the application's database role can insert and select but not update or delete. Migrations run as a separate role. | A§7 AuditLog, your data model request | To do (data model) |
-| AU-02 | Logged: every admin login, MFA and re-auth attempt (success and failure); every content create, update, publish, unpublish, archive and delete; booking status changes; visitor disable and enable; CLI actions. | A§7 AuditLog | To do |
-| AU-03 | Entries record `actor`, `action`, entity, `changes` (with secrets and personal data redacted), `ipPrefix` (IPv4 /24, IPv6 /48), `userAgent` (at most 200), `requestId` and `outcome`. Never a full IP. | API `AuditLog`, A§7, A§14 Q7 | To do |
+| AU-01 | The audit log is append-only: the application's database role can insert and select but not update or delete. Migrations run as a separate role. | A§7 AuditLog, your data model request | Partial: a database trigger refuses updates, truncation and deleting entries younger than one year (tests); separate database roles are to do (deployment) |
+| AU-02 | Logged: every admin login, MFA and re-auth attempt (success and failure); every content create, update, publish, unpublish, archive and delete; booking status changes; visitor disable and enable; CLI actions. | A§7 AuditLog | Partial: superadmin sign-in, codes, enrolment, re-auth, logout and commands done (tests); the rest is to do with its module |
+| AU-03 | Entries record `actor`, `action`, entity, `changes` (with secrets and personal data redacted), `ipPrefix` (IPv4 /24, IPv6 /48), `userAgent` (at most 200), `requestId` and `outcome`. Never a full IP. | API `AuditLog`, A§7, A§14 Q7 | **Done** (tests) |
 | AU-04 | Entries are kept one year, then deleted by a job that runs as the migration role. | A§14 Q7 | To do |
 | AU-05 | Admin endpoints for the audit log are read only. | A§7, API | To do |
 
@@ -240,7 +240,7 @@ not in the sources; they were decided in §15 D1.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| DS-01 | Only hashes of session, refresh, pending-MFA, verification, reset and recovery tokens are stored. Compare secrets in constant time. | CLAUDE.md | Partial: visitor tokens done (test); admin tokens and recovery codes are to do |
+| DS-01 | Only hashes of session, refresh, pending-MFA, verification, reset and recovery tokens are stored. Compare secrets in constant time. | CLAUDE.md | **Done** (tests). Recovery codes are hashed with a server key, being too short for a plain hash |
 | DS-02 | Business rules are enforced by database constraints too: unique emails and slugs, booking status values, non-negative seats, money as integer minor units with a currency. | CLAUDE.md, A§7 | Partial: visitor tables done (test); the rest is to do with its module |
 | DS-03 | No real secret in code, tests, fixtures or commits. Gitleaks scans the tree and history in CI and pre-commit. | CLAUDE.md | **Done** (`make secrets`, CI) |
 | DS-04 | Dependencies are audited in CI (`pip-audit --strict`); CI actions are pinned by commit SHA. | CLAUDE.md | **Done** |

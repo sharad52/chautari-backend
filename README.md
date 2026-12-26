@@ -4,7 +4,7 @@ API for Chautari, a Nepal trekking platform: published trekking content, visitor
 
 The web app lives in a separate repository, `chautari-frontend`.
 
-> **Status:** visitor accounts work end to end: signup, email verification, login, refresh, logout, password reset and change, and the profile (`/api/v1/auth/*`). Superadmin login, content, bookings and payments are not built yet, nor are the superadmin commands and demo content described below.
+> **Status:** visitor accounts work end to end (`/api/v1/auth/*`): signup, email verification, login, refresh, logout, password reset and change, and the profile. So does superadmin sign-in (`/api/v1/admin/auth/*`): password, authenticator code, recovery codes, sessions and re-authentication, with every step in an append-only audit log. The rest of the admin panel, content, bookings, payments and demo content are not built yet.
 
 ## Stack
 
@@ -98,15 +98,19 @@ Every port binds to `127.0.0.1` and is set in `.env` (`APP_PORT`, `POSTGRES_PORT
 
 ### Create a superadmin
 
-> Planned: these commands are not built yet.
-
 ```bash
-uv run chautari superadmin create --email you@example.com
+uv run chautari admin:create --email you@example.com --name "Your Name"
 ```
 
-The password is requested through a hidden prompt. Never pass it as an argument, because arguments are kept in shell history. TOTP enrolment is required at first login.
+The password is requested through a hidden prompt. Never pass it as an argument, because arguments are kept in shell history. Sign in within 24 hours to set up the authenticator app; after that, run `admin:reset-mfa` to open another 24 hours. Setting it up needs a real `MFA_ENCRYPTION_KEY` (see `.env.example`).
 
-Other commands: `superadmin list`, `disable`, `reset-password`, `reset-mfa`, `revoke-sessions`.
+| Command | Purpose |
+| --- | --- |
+| `admin:reset-password` | Set a new password. Ends every session |
+| `admin:reset-mfa` | Remove a lost authenticator and the recovery codes. Ends every session |
+| `admin:disable` | Block the account. Refuses the last active superadmin without `--force` |
+
+Each takes `--email`, and each is written to the audit log. Superadmin sign-in needs Redis: without it, it answers 503 rather than skip the rate limits.
 
 ## Development
 
