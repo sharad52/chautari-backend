@@ -251,21 +251,26 @@ class SiteService:
 
     async def public_homepage(self, picks: Mapping[str, Published]) -> list[PublicSectionOut]:
         """`picks`: the lists of chosen items by their field, each with a function that says
-        which are published. The others are left out; an empty list means the usual ones."""
+        which are published. The others are left out. An empty list means "the usual ones",
+        so a section whose picks are all hidden is left out as a whole."""
         shown = []
         for section in await self.repo.sections():
             if not section.visible:
                 continue
             data = section.data
+            hidden = False
             if section.type == "hero":
                 image_id = UUID(data["image"]["mediaId"])
                 image = (await self.media.public_images({image_id}))[image_id]
                 image = image.model_copy(update={"alt": data["image"]["alt"]})
                 data = data | {"image": image.model_dump(mode="json", by_alias=True)}
             for field, published in picks.items():
-                if field in data:
+                if data.get(field):
                     seen = await published({UUID(item) for item in data[field]})
                     data = data | {field: [item for item in data[field] if UUID(item) in seen]}
+                    hidden = not data[field]
+            if hidden:
+                continue
             shown.append(
                 PublicSectionOut.model_validate(
                     {"type": section.type, "position": section.position, "data": data}
