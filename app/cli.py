@@ -8,8 +8,10 @@ import typer
 from pydantic import ValidationError
 
 from app.core.config import Settings, get_settings
+from app.modules.admins import commands as admin_commands
 
 app = typer.Typer(help="Chautari backend management commands.", no_args_is_help=True)
+admin_commands.register(app)
 
 DEFAULT_OPENAPI_PATH = Path("docs/api/openapi.generated.json")
 

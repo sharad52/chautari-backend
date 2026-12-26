@@ -5,6 +5,13 @@ and the test fixtures import it; add each new module's models here.
 """
 
 from app.core.outbox import OutboxMessage
+from app.modules.admins.models import (
+    AdminMfaChallenge,
+    AdminRecoveryCode,
+    AdminSession,
+    AdminSessionToken,
+    AdminUser,
+)
 from app.modules.audit.models import AuditLog
 from app.modules.visitors.models import (
     Visitor,
@@ -14,6 +21,11 @@ from app.modules.visitors.models import (
 )
 
 __all__ = [
+    "AdminMfaChallenge",
+    "AdminRecoveryCode",
+    "AdminSession",
+    "AdminSessionToken",
+    "AdminUser",
     "AuditLog",
     "OutboxMessage",
     "Visitor",

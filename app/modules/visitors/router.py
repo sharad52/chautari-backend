@@ -8,18 +8,16 @@ from app.core.access import Access, declare
 from app.core.bff import RequestMetaDep
 from app.core.db import SessionDep
 from app.core.ratelimit import visitor_limiter
+from app.core.schemas import LoginIn, RefreshIn, TokenPairOut
 from app.modules.visitors.models import Visitor
 from app.modules.visitors.schemas import (
     ChangePasswordIn,
     EmailIn,
-    LoginIn,
     PasswordConfirmIn,
     ProfileUpdateIn,
-    RefreshIn,
     ResetPasswordIn,
     SignupIn,
     TokenIn,
-    TokenPairOut,
     VisitorOut,
     VisitorSessionOut,
 )
