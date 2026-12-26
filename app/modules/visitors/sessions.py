@@ -24,21 +24,20 @@ from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.db import SessionDep
 from app.core.errors import ErrorCode, ForbiddenError, UnauthorizedError
-from app.core.security import TokenPrefix, derive_token, hash_token, ip_prefix, new_token
+from app.core.security import (
+    IssuedTokens,
+    TokenPrefix,
+    derive_token,
+    hash_token,
+    ip_prefix,
+    new_token,
+)
 from app.modules.visitors.models import Visitor, VisitorSession, VisitorSessionToken
 from app.modules.visitors.repository import VisitorRepository
 
 ACCESS_LIFETIME = timedelta(minutes=15)
 REFRESH_GRACE = timedelta(seconds=30)
 LAST_SEEN_RESOLUTION = timedelta(minutes=1)
-
-
-@dataclass(frozen=True)
-class IssuedTokens:
-    access_token: str
-    access_expires_at: datetime
-    refresh_token: str
-    refresh_expires_at: datetime
 
 
 @dataclass(frozen=True)

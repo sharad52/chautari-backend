@@ -9,6 +9,7 @@ from app.core.bff import RequestMetaDep
 from app.core.db import SessionDep
 from app.core.ratelimit import visitor_limiter
 from app.core.schemas import LoginIn, RefreshIn, TokenPairOut
+from app.core.security import IssuedTokens
 from app.modules.visitors.models import Visitor
 from app.modules.visitors.schemas import (
     ChangePasswordIn,
@@ -22,7 +23,7 @@ from app.modules.visitors.schemas import (
     VisitorSessionOut,
 )
 from app.modules.visitors.service import VisitorAuthService
-from app.modules.visitors.sessions import CurrentVisitorDep, IssuedTokens
+from app.modules.visitors.sessions import CurrentVisitorDep
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 

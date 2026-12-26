@@ -11,6 +11,8 @@ import hashlib
 import hmac
 import ipaddress
 import secrets
+from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 from pydantic import SecretStr
@@ -26,6 +28,16 @@ class TokenPrefix(StrEnum):
     ADMIN_CHALLENGE = "hst_am_"
     VERIFY_EMAIL = "hst_ve_"
     RESET_PASSWORD = "hst_vp_"  # noqa: S105  # a token prefix, not a password
+
+
+@dataclass(frozen=True)
+class IssuedTokens:
+    """A new token pair, raw: it goes to the client and is never stored."""
+
+    access_token: str
+    access_expires_at: datetime
+    refresh_token: str
+    refresh_expires_at: datetime
 
 
 def _b64(raw: bytes) -> str:
@@ -44,6 +56,13 @@ def derive_token(key: SecretStr, parent: str, label: str, prefix: TokenPrefix) -
     """A token only the holder of `parent` and the server key can recompute."""
     mac = hmac.new(key.get_secret_value().encode(), f"{label}:{parent}".encode(), hashlib.sha256)
     return prefix.value + _b64(mac.digest())
+
+
+def keyed_hash(key: SecretStr, label: str, value: str) -> bytes:
+    """For secrets too short for a plain hash: guessing them needs the server key too."""
+    return hmac.new(
+        key.get_secret_value().encode(), f"{label}:{value}".encode(), hashlib.sha256
+    ).digest()
 
 
 def secrets_equal(a: bytes | str, b: bytes | str) -> bool:

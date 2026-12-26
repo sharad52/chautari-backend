@@ -4,27 +4,55 @@ A failure is recorded and committed before the error is raised, so the entry sta
 Lock order: admin, challenge, session.
 """
 
+import secrets
 from datetime import timedelta
 from typing import Literal
 
 from saq import Queue
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import crypto, totp
 from app.core.bff import RequestMeta
 from app.core.config import Settings
-from app.core.errors import ErrorCode, UnauthorizedError
+from app.core.errors import ErrorCode, ForbiddenError, UnauthorizedError
 from app.core.ids import new_id
 from app.core.outbox import add_outbox_message, kick_relay
 from app.core.ratelimit import RateLimiter
-from app.core.security import TokenPrefix, hash_token, ip_prefix, new_token
+from app.core.security import (
+    IssuedTokens,
+    TokenPrefix,
+    hash_token,
+    ip_prefix,
+    keyed_hash,
+    new_token,
+)
 from app.core.services import Services
 from app.modules.admins import emails
-from app.modules.admins.limits import FAILURE_ALERT, LOGIN_FAILURES, LOGIN_IP, LOGIN_NETWORK
+from app.modules.admins.limits import (
+    CODE_FAILURES,
+    CODE_FREE_FAILURES,
+    CODE_MAX_FAILURES,
+    CODES_PER_ACCOUNT,
+    FAILURE_ALERT,
+    LOGIN_FAILURES,
+    LOGIN_IP,
+    LOGIN_NETWORK,
+    MFA_IP,
+)
 from app.modules.admins.models import AdminMfaChallenge, AdminUser
 from app.modules.admins.repository import AdminRepository
+from app.modules.admins.sessions import AdminSessionService
 from app.modules.audit.service import SYSTEM, Actor, AuditService
 
 CHALLENGE_LIFETIME = timedelta(minutes=5)
+CODES_PER_CHALLENGE = 5
+RECOVERY_CODES = 10
+RECOVERY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ23456789"
+
+
+def new_recovery_code() -> str:
+    letters = "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(10))
+    return f"{letters[:5]}-{letters[5:]}"
 
 
 def actor_of(admin: AdminUser) -> Actor:
@@ -47,6 +75,7 @@ class AdminAuthService:
         self.queue = queue
         self.repo = AdminRepository(session)
         self.audit = AuditService(session, services.clock)
+        self.sessions = AdminSessionService(self.repo, settings, services.clock)
 
     async def _commit_and_kick(self) -> None:
         await self.session.commit()
@@ -115,3 +144,140 @@ class AdminAuthService:
         await self._record(locked, "admin.login", "success", meta)
         await self.session.commit()
         return token, challenge, locked
+
+    async def _challenge(self, token: str) -> tuple[AdminMfaChallenge, AdminUser]:
+        """The challenge this token names and its admin, both locked, if it still counts."""
+        if not token.startswith(TokenPrefix.ADMIN_CHALLENGE.value):
+            raise UnauthorizedError
+        token_hash = hash_token(token)
+        found = await self.repo.challenge(token_hash)
+        if found is None:
+            raise UnauthorizedError
+        admin = await self.repo.by_id(found.admin_id, for_update=True)
+        challenge = await self.repo.challenge(token_hash, for_update=True)
+        if (
+            admin is None
+            or admin.status != "active"
+            or challenge is None
+            or challenge.used_at is not None
+            or challenge.attempts >= CODES_PER_CHALLENGE
+            or challenge.expires_at <= self.services.clock.now()
+        ):
+            raise UnauthorizedError
+        return challenge, admin
+
+    def _accept_code(self, admin: AdminUser, secret: str, code: str) -> bool:
+        """True for a code of a time step newer than the last one used, anywhere. The
+        caller holds the lock on the admin, so one code cannot pass twice."""
+        step = totp.matching_step(secret, code, self.services.clock.now())
+        if step is None or (admin.totp_last_step is not None and step <= admin.totp_last_step):
+            return False
+        admin.totp_last_step = step
+        return True
+
+    def _recovery_hash(self, code: str) -> bytes:
+        return keyed_hash(self.settings.session_token_key, "recovery", code)
+
+    async def _count_code(self, admin: AdminUser, meta: RequestMeta) -> str:
+        """Count a code before it is checked. The subject to reset after a right one."""
+        subject = f"{admin.id}|{meta.limit_ip}"
+        await self.limiter.reserve_attempt(
+            CODE_FAILURES, subject, free=CODE_FREE_FAILURES, max_failures=CODE_MAX_FAILURES
+        )
+        await self.limiter.hit(CODES_PER_ACCOUNT, str(admin.id))
+        return subject
+
+    async def _sign_in(
+        self, admin: AdminUser, challenge: AdminMfaChallenge, meta: RequestMeta
+    ) -> IssuedTokens:
+        now = self.services.clock.now()
+        challenge.used_at = now
+        challenge.pending_secret = None
+        session, tokens = await self.sessions.create(admin, meta)
+        admin.last_login_at = now
+        admin.updated_at = now
+        if await self.repo.is_new_device(session):
+            await add_outbox_message(
+                self.session, emails.NEW_DEVICE, {"session_id": str(session.id)}
+            )
+        return tokens
+
+    async def _wrong_code(
+        self, admin: AdminUser, challenge: AdminMfaChallenge, action: str, meta: RequestMeta
+    ) -> UnauthorizedError:
+        challenge.attempts += 1
+        await self._record_failure(admin, action, meta, account=admin.email)
+        return UnauthorizedError(code=ErrorCode.INVALID_MFA_CODE)
+
+    async def verify(
+        self, token: str, code: str | None, recovery_code: str | None, meta: RequestMeta
+    ) -> tuple[AdminUser, IssuedTokens]:
+        """Exchange the challenge and exactly one kind of code for a session."""
+        await self.limiter.hit(MFA_IP, meta.limit_ip)
+        challenge, admin = await self._challenge(token)
+        if admin.totp_secret is None:
+            raise ForbiddenError
+        subject = await self._count_code(admin, meta)
+        action = "admin.mfa" if code is not None else "admin.mfa.recovery_code"
+        if code is not None:
+            secret = crypto.decrypt(self.settings.mfa_encryption_key, admin.totp_secret)
+            accepted = self._accept_code(admin, secret, code)
+        else:
+            code_hash = self._recovery_hash(recovery_code or "")
+            accepted = await self.repo.use_recovery_code(admin.id, code_hash)
+        if not accepted:
+            raise await self._wrong_code(admin, challenge, action, meta)
+        await self.limiter.reset(CODE_FAILURES, subject)
+        if code is None:
+            await add_outbox_message(
+                self.session, emails.RECOVERY_CODE_USED, {"admin_id": str(admin.id)}
+            )
+        tokens = await self._sign_in(admin, challenge, meta)
+        await self._record(admin, action, "success", meta)
+        await self._commit_and_kick()
+        return admin, tokens
+
+    def _check_enrolment_open(self, admin: AdminUser) -> None:
+        closes = admin.enrolment_expires_at
+        if admin.mfa_enrolled or closes is None or closes <= self.services.clock.now():
+            raise ForbiddenError
+
+    async def start_enrolment(self, token: str, meta: RequestMeta) -> tuple[str, str]:
+        """A new secret and its QR code text. It counts only once a code confirms it."""
+        await self.limiter.hit(MFA_IP, meta.limit_ip)
+        challenge, admin = await self._challenge(token)
+        self._check_enrolment_open(admin)
+        secret = totp.new_secret()
+        challenge.pending_secret = crypto.encrypt(self.settings.mfa_encryption_key, secret)
+        await self.session.commit()
+        return secret, totp.uri(secret, admin.email)
+
+    async def confirm_enrolment(
+        self, token: str, code: str, meta: RequestMeta
+    ) -> tuple[AdminUser, IssuedTokens, list[str]]:
+        """Sign in for the first time. The recovery codes are shown now and never again."""
+        await self.limiter.hit(MFA_IP, meta.limit_ip)
+        challenge, admin = await self._challenge(token)
+        self._check_enrolment_open(admin)
+        pending = challenge.pending_secret
+        if pending is None:
+            raise ForbiddenError
+        subject = await self._count_code(admin, meta)
+        secret = crypto.decrypt(self.settings.mfa_encryption_key, pending)
+        if not self._accept_code(admin, secret, code):
+            raise await self._wrong_code(admin, challenge, "admin.mfa.enrol", meta)
+        await self.limiter.reset(CODE_FAILURES, subject)
+        now = self.services.clock.now()
+        admin.totp_secret = pending
+        admin.mfa_enrolled_at = now
+        admin.enrolment_expires_at = None
+        codes = [new_recovery_code() for _ in range(RECOVERY_CODES)]
+        await self.repo.delete_recovery_codes(admin.id)
+        await self.repo.add_recovery_codes(
+            admin.id, [self._recovery_hash(recovery_code) for recovery_code in codes], now
+        )
+        tokens = await self._sign_in(admin, challenge, meta)
+        await add_outbox_message(self.session, emails.MFA_ENROLLED, {"admin_id": str(admin.id)})
+        await self._record(admin, "admin.mfa.enrol", "success", meta)
+        await self._commit_and_kick()
+        return admin, tokens, codes

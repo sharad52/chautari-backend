@@ -9,11 +9,14 @@ from uuid import UUID
 
 from app.core.mail import EmailMessage
 from app.core.outbox import OutboxContext, register_handler
-from app.modules.admins.models import AdminUser
+from app.modules.admins.models import AdminSession, AdminUser
 
 PASSWORD_CHANGED = "admin.password_changed"  # noqa: S105  # a message kind
 MFA_RESET = "admin.mfa_reset"
 FAILED_SIGN_INS = "admin.failed_sign_ins"
+MFA_ENROLLED = "admin.mfa_enrolled"
+RECOVERY_CODE_USED = "admin.recovery_code_used"
+NEW_DEVICE = "admin.new_device"
 
 NOTICES = {
     PASSWORD_CHANGED: (
@@ -24,6 +27,14 @@ NOTICES = {
         "Your authenticator was reset",
         "The authenticator and recovery codes of your admin account were removed, and "
         "every session was ended. Set up a new authenticator within 24 hours.",
+    ),
+    MFA_ENROLLED: (
+        "An authenticator was set up",
+        "An authenticator app was set up for your admin account.",
+    ),
+    RECOVERY_CODE_USED: (
+        "A recovery code was used",
+        "Your admin account was signed in to with a recovery code. That code no longer works.",
     ),
     FAILED_SIGN_INS: (
         "Failed sign-ins to your admin account",
@@ -38,6 +49,26 @@ async def send_notice(kind: str, ctx: OutboxContext, payload: dict[str, str]) ->
     if admin is None or admin.status != "active":
         return
     subject, what_happened = NOTICES[kind]
+    await _send(ctx, admin, subject, what_happened)
+
+
+async def new_device(ctx: OutboxContext, payload: dict[str, str]) -> None:
+    """Names the time, the browser and the network (IP prefix), never the full IP."""
+    session = await ctx.session.get(AdminSession, UUID(payload["session_id"]))
+    admin = await ctx.session.get(AdminUser, session.admin_id) if session else None
+    if session is None or admin is None or admin.status != "active":
+        return
+    when = session.created_at.strftime("%d %B %Y, %H:%M UTC")
+    what_happened = (
+        "Your admin account was just signed in to from a new device.\n\n"
+        f"When: {when}\n"
+        f"Browser: {session.user_agent or 'unknown'}\n"
+        f"Network: {session.ip_prefix}"
+    )
+    await _send(ctx, admin, "New sign-in to your admin account", what_happened)
+
+
+async def _send(ctx: OutboxContext, admin: AdminUser, subject: str, what_happened: str) -> None:
     await ctx.mailer.send(
         EmailMessage(
             to=admin.email,
@@ -53,3 +84,4 @@ async def send_notice(kind: str, ctx: OutboxContext, payload: dict[str, str]) ->
 
 for _kind in NOTICES:
     register_handler(_kind, partial(send_notice, _kind))
+register_handler(NEW_DEVICE, new_device)

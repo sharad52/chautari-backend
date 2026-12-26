@@ -55,6 +55,10 @@ class AdminUser(Base):
     updated_at: Mapped[datetime] = _timestamp()
     last_login_at: Mapped[datetime | None] = _timestamp(nullable=True)
 
+    @property
+    def mfa_enrolled(self) -> bool:
+        return self.mfa_enrolled_at is not None
+
 
 class AdminSession(Base):
     """One login: the family of tokens that refresh rotation produces."""

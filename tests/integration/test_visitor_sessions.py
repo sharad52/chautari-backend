@@ -14,9 +14,10 @@ from app.core.bff import RequestMeta
 from app.core.config import Settings
 from app.core.db import Database
 from app.core.errors import AppError, ErrorCode
+from app.core.security import IssuedTokens
 from app.modules.visitors.models import Visitor, VisitorSessionToken
 from app.modules.visitors.repository import VisitorRepository
-from app.modules.visitors.sessions import CurrentVisitor, IssuedTokens, SessionService
+from app.modules.visitors.sessions import CurrentVisitor, SessionService
 from tests.helpers import FakeClock
 
 META = RequestMeta(client_ip="203.0.113.9", user_agent="Firefox/140")

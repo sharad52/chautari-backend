@@ -14,6 +14,7 @@ from app.modules.admins.models import (
     AdminMfaChallenge,
     AdminRecoveryCode,
     AdminSession,
+    AdminSessionToken,
     AdminUser,
 )
 
@@ -59,7 +60,63 @@ class AdminRepository:
         )
         return list(rows)
 
-    # Sessions
+    # Sessions and their tokens
+
+    async def add_session(
+        self,
+        *,
+        admin_id: UUID,
+        now: datetime,
+        absolute_expires_at: datetime,
+        user_agent: str | None,
+        ip_prefix: str,
+    ) -> AdminSession:
+        session = AdminSession(
+            id=new_id(),
+            admin_id=admin_id,
+            created_at=now,
+            last_seen_at=now,
+            absolute_expires_at=absolute_expires_at,
+            user_agent=user_agent,
+            ip_prefix=ip_prefix,
+        )
+        self.session.add(session)
+        await self.session.flush()
+        return session
+
+    async def add_token(  # noqa: PLR0913  # one keyword per column
+        self,
+        *,
+        session_id: UUID,
+        kind: str,
+        token_hash: bytes,
+        expires_at: datetime,
+        now: datetime,
+        parent_id: UUID | None = None,
+    ) -> None:
+        self.session.add(
+            AdminSessionToken(
+                id=new_id(),
+                session_id=session_id,
+                kind=kind,
+                token_hash=token_hash,
+                expires_at=expires_at,
+                created_at=now,
+                parent_id=parent_id,
+            )
+        )
+        await self.session.flush()
+
+    async def is_new_device(self, session: AdminSession) -> bool:
+        """True if the admin signed in before, but never with this browser and network."""
+        earlier = select(AdminSession.id).where(
+            AdminSession.admin_id == session.admin_id, AdminSession.id != session.id
+        )
+        same = earlier.where(
+            AdminSession.user_agent.is_not_distinct_from(session.user_agent),
+            AdminSession.ip_prefix == session.ip_prefix,
+        )
+        return bool(await self.session.scalar(select(earlier.exists() & ~same.exists())))
 
     async def revoke_sessions(self, admin_id: UUID, *, reason: str, now: datetime) -> None:
         await self.session.execute(
@@ -84,6 +141,14 @@ class AdminRepository:
         await self.session.flush()
         return challenge
 
+    async def challenge(
+        self, token_hash: bytes, *, for_update: bool = False
+    ) -> AdminMfaChallenge | None:
+        statement = select(AdminMfaChallenge).where(AdminMfaChallenge.token_hash == token_hash)
+        if for_update:
+            statement = statement.with_for_update().execution_options(populate_existing=True)
+        return await self.session.scalar(statement)
+
     async def delete_challenges(
         self, admin_id: UUID, *, expired_at: datetime | None = None
     ) -> None:
@@ -92,6 +157,24 @@ class AdminRepository:
         if expired_at is not None:
             statement = statement.where(AdminMfaChallenge.expires_at <= expired_at)
         await self.session.execute(statement)
+
+    async def add_recovery_codes(
+        self, admin_id: UUID, code_hashes: list[bytes], now: datetime
+    ) -> None:
+        self.session.add_all(
+            AdminRecoveryCode(id=new_id(), admin_id=admin_id, code_hash=code_hash, created_at=now)
+            for code_hash in code_hashes
+        )
+        await self.session.flush()
+
+    async def use_recovery_code(self, admin_id: UUID, code_hash: bytes) -> bool:
+        """Delete the code. False if the admin has no such code."""
+        deleted = await self.session.scalar(
+            delete(AdminRecoveryCode)
+            .where(AdminRecoveryCode.admin_id == admin_id, AdminRecoveryCode.code_hash == code_hash)
+            .returning(AdminRecoveryCode.id)
+        )
+        return deleted is not None
 
     async def delete_recovery_codes(self, admin_id: UUID) -> None:
         await self.session.execute(

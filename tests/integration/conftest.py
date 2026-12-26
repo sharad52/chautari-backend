@@ -24,6 +24,7 @@ from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 
 import app.models  # noqa: F401  # registers every table on Base.metadata
+from app.core import totp
 from app.core.clock import SystemClock
 from app.core.config import Settings
 from app.core.db import Base, Database
@@ -319,3 +320,54 @@ async def make_admin(api: Api, email: str = ADMIN_EMAIL, password: str = ADMIN_P
 @pytest.fixture
 async def admin_id(api: Api) -> str:
     return await make_admin(api)
+
+
+@dataclass
+class EnrolledAdmin:
+    """A superadmin who has set up an authenticator and is signed in."""
+
+    id: str
+    secret: str
+    recovery_codes: list[str]
+    access_token: str
+    refresh_token: str
+
+    @property
+    def auth(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {self.access_token}"}
+
+    def code(self, api: Api) -> str:
+        """What the authenticator app shows now."""
+        return totp.code_at(self.secret, int(api.clock.now().timestamp()) // totp.STEP_SECONDS)
+
+
+async def admin_challenge(api: Api, email: str = ADMIN_EMAIL) -> str:
+    """The password step. Its short-lived token."""
+    body = {"email": email, "password": ADMIN_PASSWORD}
+    response = await api.client.post("/api/v1/admin/auth/login", json=body)
+    assert response.status_code == 200, response.text
+    return str(response.json()["mfaToken"])
+
+
+async def enrol_admin(api: Api, email: str = ADMIN_EMAIL) -> EnrolledAdmin:
+    """Create a superadmin and set up the authenticator, as a person would. Leaves the
+    clock one step later, so the authenticator shows a fresh code."""
+    created = await make_admin(api, email)
+    token = await admin_challenge(api, email)
+    start = await api.client.post("/api/v1/admin/auth/mfa/enrol", json={"mfaToken": token})
+    assert start.status_code == 200, start.text
+    admin = EnrolledAdmin(created, start.json()["secret"], [], "", "")
+    done = await api.client.post(
+        "/api/v1/admin/auth/mfa/enrol/confirm", json={"mfaToken": token, "code": admin.code(api)}
+    )
+    assert done.status_code == 200, done.text
+    admin.recovery_codes = done.json()["recoveryCodes"]
+    admin.access_token = done.json()["accessToken"]
+    admin.refresh_token = done.json()["refreshToken"]
+    api.clock.advance(seconds=30)
+    return admin
+
+
+@pytest.fixture
+async def enrolled_admin(api: Api) -> EnrolledAdmin:
+    return await enrol_admin(api)

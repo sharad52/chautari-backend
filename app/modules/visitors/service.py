@@ -17,7 +17,7 @@ from app.core.config import Settings
 from app.core.errors import ErrorCode, FieldError, UnauthorizedError, ValidationFailedError
 from app.core.outbox import add_outbox_message, delete_outbox_messages, kick_relay
 from app.core.ratelimit import RateLimiter
-from app.core.security import TokenPrefix, hash_token, ip_prefix
+from app.core.security import IssuedTokens, TokenPrefix, hash_token, ip_prefix
 from app.core.services import Services
 from app.modules.visitors import emails
 from app.modules.visitors.limits import (
@@ -34,7 +34,7 @@ from app.modules.visitors.limits import (
 from app.modules.visitors.models import Visitor
 from app.modules.visitors.repository import VisitorRepository
 from app.modules.visitors.schemas import ProfileUpdateIn, SignupIn
-from app.modules.visitors.sessions import CurrentVisitor, IssuedTokens, SessionService, is_active
+from app.modules.visitors.sessions import CurrentVisitor, SessionService, is_active
 
 BREACHED_MESSAGE = "This password has appeared in a data breach. Choose a different one."
 

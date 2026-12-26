@@ -9,6 +9,16 @@ LOGIN_NETWORK = Limit("admin_login_net", 100, 3600)
 # Progressive delay after wrong passwords (RateLimiter.reserve_attempt).
 LOGIN_FAILURES = "admin_login"  # subject: email and IP
 
+# Every step that takes a challenge token.
+MFA_IP = Limit("admin_mfa_ip", 30, 900)
+# All codes tried for one account, from every address: a stolen password must not buy
+# unlimited guesses at the second factor.
+CODES_PER_ACCOUNT = Limit("admin_codes", 30, 3600)
+CODE_FAILURES = "admin_mfa"  # reserve_attempt; subject: admin id and IP
+# The first challenge's five tries have no wait between them (SA-05).
+CODE_FREE_FAILURES = 5
+CODE_MAX_FAILURES = 10
+
 # Wrong passwords and codes of one account, from every address together. The owner gets
 # an email when the count reaches the limit; nobody is blocked by it.
 FAILURE_ALERT = Limit("admin_failure_alert", 5, 900)
