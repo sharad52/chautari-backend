@@ -1,6 +1,6 @@
 # Admin Sales Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** The superadmin sees and decides bookings, reads payments, helps or disables visitors, and has a dashboard, so the frontend's sales screens work with `API_MODE=http`.
 
@@ -51,8 +51,8 @@ No contract change.
 
 **Interfaces:** Produces `AdminBookingService.list(filters) -> tuple[list[AdminBookingOut], int]`, `.get(id) -> AdminBookingOut`, `allowed_moves(status) -> list[str]` (from the one table in `holds.py`).
 
-- [ ] Tests: every filter alone and combined; both sorts with a stable second key; search by number, name and email in any letter case; `allowedTransitions` for all seven statuses; an ended hold is shown as `expired`; 404 for an unknown id; the same number of queries for 1 and 20 bookings.
-- [ ] Implement. Commit `"Let superadmins read bookings"`.
+- [x] Tests: every filter alone and combined; both sorts with a stable second key; search by number, name and email in any letter case; `allowedTransitions` for all seven statuses; an ended hold is shown as `expired`; 404 for an unknown id; the same number of queries for 1 and 20 bookings.
+- [x] Implement. Commit `"Let superadmins read bookings"`.
 
 ### Task 2: Decide bookings
 
@@ -60,15 +60,15 @@ No contract change.
 
 **Interfaces:** Produces `AdminBookingService.change(editor, id, body: BookingStatusChangeIn) -> AdminBookingOut`; outbox kind `booking.decided` with `{booking_id, status}`.
 
-- [ ] Tests: all 49 pairs of statuses (only the five admin moves work); seats after each; refusing a request clears it; re-auth only for `confirmed` to `cancelled`; `version_conflict` with `current`; Review Focus 1 and 2 with both orders made certain by locks; the audit entry has the move and not the reason; each email once, refund emails only if paid (Q1, Q3).
-- [ ] Implement. Commit `"Let superadmins decide bookings"`.
+- [x] Tests: all 49 pairs of statuses (only the five admin moves work); seats after each; refusing a request clears it; re-auth only for `confirmed` to `cancelled`; `version_conflict` with `current`; Review Focus 1 and 2 with both orders made certain by locks; the audit entry has the move and not the reason; each email once, refund emails only if paid (Q1, Q3).
+- [x] Implement. Commit `"Let superadmins decide bookings"`.
 
 ### Task 3: Read payments
 
 **Files:** modify `admin.py`, `admin_router.py`, `repository.py`, `schemas.py`; test `tests/integration/test_admin_payments.py`.
 
-- [ ] Tests: filter by each status; search by booking number and provider reference; a checkout whose time is over shows `cancelled`/`expired`; the answer never holds the checkout address or what the return address said; no other method exists on these paths.
-- [ ] Implement. Commit `"Let superadmins read payments"`.
+- [x] Tests: filter by each status; search by booking number and provider reference; a checkout whose time is over shows `cancelled`/`expired`; the answer never holds the checkout address or what the return address said; no other method exists on these paths.
+- [x] Implement. Commit `"Let superadmins read payments"`.
 
 ### Task 4: Visitors
 
@@ -76,8 +76,8 @@ No contract change.
 
 **Interfaces:** Consumes `BookingService.counts(visitor_ids) -> dict[UUID, int]` and `.numbers(visitor_id) -> list[str]`.
 
-- [ ] Tests: the list has no phone; unverified visitors are listed, deleted ones are not (Q6); search and both sorts; disable needs re-auth, ends every session and access token, blocks login and reset without telling why; enable restores login; both again change nothing and are not logged twice; an unknown action gives 404; Review Focus 4; audit entries.
-- [ ] Implement. Commit `"Let superadmins help and disable visitors"`.
+- [x] Tests: the list has no phone; unverified visitors are listed, deleted ones are not (Q6); search and both sorts; disable needs re-auth, ends every session and access token, blocks login and reset without telling why; enable restores login; both again change nothing and are not logged twice; an unknown action gives 404; Review Focus 4; audit entries.
+- [x] Implement. Commit `"Let superadmins help and disable visitors"`.
 
 ### Task 5: Cancelled dates
 
@@ -85,15 +85,15 @@ No contract change.
 
 **Interfaces:** Consumes the outbox kind `catalog.date_cancelled` with `{departure_id}`; its handler adds one `booking.date_cancelled` message per paid booking and one for each superadmin.
 
-- [ ] Tests: who gets what (Q4, Q5); a second change of the date sends nothing; handling the message twice sends nothing twice; Review Focus 5.
-- [ ] Implement. Commit `"Tell people when their date is cancelled"`.
+- [x] Tests: who gets what (Q4, Q5); a second change of the date sends nothing; handling the message twice sends nothing twice; Review Focus 5.
+- [x] Implement. Commit `"Tell people when their date is cancelled"`.
 
 ### Task 6: Dashboard and live run
 
 **Files:** Create `app/modules/dashboard/{__init__,schemas,service,router}.py`; test `tests/integration/test_dashboard.py`.
 
-- [ ] Tests: the three counts, 10 newest bookings, 20 newest drafts of all seven types, empty database.
-- [ ] Implement. Commit `"Add the dashboard"`.
+- [x] Tests: the three counts, 10 newest bookings, 20 newest drafts of all seven types, empty database.
+- [x] Implement. Commit `"Add the dashboard"`.
 - [ ] Live run with throwaway containers: the frontend's own client for every operation above, and its admin pages in a real browser: confirm, decline with a reason, cancel with the password, disable a visitor.
 - [ ] Requirement statuses and README. Commit `"Record the admin sales group"`.
 

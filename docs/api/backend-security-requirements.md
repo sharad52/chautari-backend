@@ -70,7 +70,7 @@ Visitor and superadmin sessions share no table, token format or dependency.
 | SS-07 | Every `/api/v1/admin/*` endpoint except the login, MFA and refresh steps needs an access token with audience `admin` and role `superadmin`. A visitor token gets **403** `forbidden`; no token or an unknown token gets **401** `unauthorized`. | API `adminBearer`, A§5 | **Done** (test that walks every admin route) |
 | SS-08 | A visitor token is valid only on endpoints marked `visitorBearer`. An admin token on a visitor endpoint gets **403** `forbidden`, decided on its prefix alone. | A§5 (separate audiences), F§6 | **Done** (test) |
 | SS-09 | Logout revokes the session family (`POST /auth/logout`, `/admin/auth/logout`). `POST /auth/logout-all` revokes every visitor session. `DELETE /admin/auth/sessions/{id}` revokes one admin session; another admin's session id gets 404. | API | Partial: logout and logout-all done (tests); ending one admin session from the list is to do (my security) |
-| SS-10 | Changing a password revokes every **other** session of that account; resetting a password revokes **all** of them. Disabling a visitor or an admin revokes all of theirs. | API `/auth/change-password`, `/auth/reset-password`, `/admin/auth/password`, `/admin/visitors/{id}/disable`, A§5 | Partial: visitor passwords, admin reset and admin disable done (tests); the admin password change and disabling a visitor are to do |
+| SS-10 | Changing a password revokes every **other** session of that account; resetting a password revokes **all** of them. Disabling a visitor or an admin revokes all of theirs. | API `/auth/change-password`, `/auth/reset-password`, `/admin/auth/password`, `/admin/visitors/{id}/disable`, A§5 | Partial: visitor passwords, admin reset, admin disable and disabling a visitor done (tests); the admin password change is to do (my security) |
 | SS-11 | Sessions are stored in PostgreSQL, so losing Redis does not sign anyone out or lose a revocation. | CLAUDE.md | **Done** (tests) |
 | SS-12 | `GET /admin/auth/sessions` shows `ipPrefix` and a `userAgent` of at most 200 characters, never the full IP. | API `SessionInfo` | To do (my security) |
 
@@ -135,13 +135,13 @@ not in the sources; they were decided in §15 D1.
 |---|---|---|---|
 | AC-01 | A visitor reaches only their own bookings and payments. Another visitor's booking number gets **404** `not_found`, the same as an unknown one. | API `GET /bookings/{bookingNumber}`, A§10, CLAUDE.md | **Done** (tests) |
 | AC-02 | `visitorId`, owner ids, prices, totals, roles and statuses come from the session and the database, never from the request body. | A§7 Booking, CLAUDE.md | **Done** (tests) |
-| AC-03 | Every request body uses its own request schema, separate from the response schema, and rejects unknown fields with **422** `validation` (`extra_forbidden`). This applies to all bodies, not only the four the contract marks `additionalProperties: false`. | CLAUDE.md, API | Partial: done (tests) for every endpoint built so far; the admin sales endpoints are to do |
+| AC-03 | Every request body uses its own request schema, separate from the response schema, and rejects unknown fields with **422** `validation` (`extra_forbidden`). This applies to all bodies, not only the four the contract marks `additionalProperties: false`. | CLAUDE.md, API | Partial: done (tests) for every endpoint built so far; my security is to do |
 | AC-04 | Validation errors list `fields` with `path`, `code` and `message`, and never echo the submitted value. | API `FieldError` | **Done** (test) |
 | AC-05 | Public endpoints (`/public/*`) return `published` content only. Draft and archived items get **404**. | API `info.description`, A§7 | **Done** (tests): also inside other items, in counts and in the sitemap. A package is shown only while its destination and route are published too |
 | AC-06 | Public guide responses never contain `licenceNumber` or `contact`; the public response schema does not have those fields. | A§7 Guide | **Done** (test walks every public endpoint) |
-| AC-07 | The admin visitor list returns name, email, country, status, bookings count and dates only. Phone appears only on the detail. | A§7 Visitor, API `AdminVisitorSummary` | To do |
-| AC-08 | Pagination is capped at `pageSize` 100; `q` is 1–100 characters; `sort` accepts only the values listed for that endpoint, otherwise **422**. | API parameters | Partial: done for the audit log, all content lists and a visitor's own bookings (tests); the admin lists of bookings, payments and visitors are to do. The contract and the frontend differ on some `sort` values: see the content plan |
-| AC-09 | Parameterised queries only, through SQLAlchemy. No SQL built from strings, including `sort` and `q`. | CLAUDE.md | Partial: done for every module so far; the admin sales lists are to do |
+| AC-07 | The admin visitor list returns name, email, country, status, bookings count and dates only. Phone appears only on the detail. | A§7 Visitor, API `AdminVisitorSummary` | **Done** (tests) |
+| AC-08 | Pagination is capped at `pageSize` 100; `q` is 1–100 characters; `sort` accepts only the values listed for that endpoint, otherwise **422**. | API parameters | **Done** (tests) for every list. The contract and the frontend differ on some `sort` values: see the content plan |
+| AC-09 | Parameterised queries only, through SQLAlchemy. No SQL built from strings, including `sort` and `q`. | CLAUDE.md | **Done** for every module so far |
 | AC-10 | Path ids are UUIDs and booking numbers match `^HST-[A-HJ-NP-Z2-9]{6}$`; anything else gets 422 (or 404 for a well-formed id that does not exist). | API parameters | **Done** for everything built so far (tests). An impossible slug in a public address and an impossible booking number get **404**, like unknown ones |
 | AC-11 | A JSON request body is limited in size; larger bodies get **413** `payload_too_large` (1 MB, enforced while reading the body, §15 D7). | API `payload_too_large` code | **Done** (tests) |
 
@@ -182,7 +182,7 @@ not in the sources; they were decided in §15 D1.
 | BK-03 | Creating a booking locks the departure row, checks the quote and seats again, and holds the seats until 15 minutes after the quote expires, so 15 to 30 minutes to pay (changed 2026-12-26). Errors: **409** `quote_expired`, `sold_out`, `not_enough_seats`, `departure_cancelled`. | A§6.5, API `Conflict` | **Done** (tests; live: 50 visitors at once for 12 seats made 12 bookings) |
 | BK-04 | `POST /bookings` and `POST /payments` need an `Idempotency-Key` (UUID). Same key and same body return the same result; keys are scoped to the visitor. A reused key with a different body gets **409** `idempotency_mismatch`; keys are kept 24 h (§15 D6). | API `IdempotencyKey`, A§8 | **Done** (tests) |
 | BK-05 | Booking numbers are `HST-` plus 6 characters from `A-HJ-NP-Z2-9`, generated with `secrets` and unique. | API `BookingNumber`, A§14 Q8 | **Done** (tests) |
-| BK-06 | Only these status changes are allowed, by these actors. Anything else gets **409** `invalid_state`. | A§7 Booking | **Done** for the moves of the backend and the visitor (tests); those of the admin come with the admin sales endpoints |
+| BK-06 | Only these status changes are allowed, by these actors. Anything else gets **409** `invalid_state`. | A§7 Booking | **Done** (tests). Confirming is refused with `departure_cancelled` when the date is cancelled |
 
 | From | To | Who |
 |---|---|---|
@@ -196,9 +196,9 @@ not in the sources; they were decided in §15 D1.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| BK-07 | `POST /admin/bookings/{id}/status` treats `to` as a **requested** transition. The server checks it against the table above and `allowedTransitions`; it never writes a status it has not checked. The contract stays as it is (§15 D5). | API `BookingStatusChange`, CLAUDE.md | To do |
+| BK-07 | `POST /admin/bookings/{id}/status` treats `to` as a **requested** transition. The server checks it against the table above and `allowedTransitions`; it never writes a status it has not checked. The contract stays as it is (§15 D5). | API `BookingStatusChange`, CLAUDE.md | **Done** (tests) |
 | BK-08 | Only the lead traveller's details are collected. Other travellers are a count. The note is at most 1000 characters; the UI warns against passport and card numbers. | A§7 Booking | **Done** (tests) |
-| BK-09 | Hold expiry runs as an idempotent job that releases seats and moves the booking to `expired`, so a lost job run cannot leak seats. | A§7, CLAUDE.md | **Done** (tests). The job asks the provider first. Reading, quoting and booking also release ended holds, without asking first, so a stopped worker blocks no sale |
+| BK-09 | Hold expiry runs as an idempotent job that releases seats and moves the booking to `expired`, so a lost job run cannot leak seats. | A§7, CLAUDE.md | **Done** (tests). The job asks the provider first. A visitor's reading, quoting and booking also release ended holds, without asking first, so a stopped worker blocks no sale. The admin's lists only show them as expired |
 
 ## 10. Payments
 
@@ -210,7 +210,7 @@ not in the sources; they were decided in §15 D1.
 | PY-04 | `POST /payments/webhooks/{provider}` needs no BFF key. It verifies the provider signature over the **raw** body with `PAYMENT_WEBHOOK_SECRET` in constant time before parsing. A bad signature gets **401**. | API, A§6.5, CLAUDE.md | **Done** (tests) |
 | PY-05 | A webhook marks a payment `succeeded` only when the amount, currency and provider reference match the stored payment. Duplicates return **204** and change nothing. | API, A§6.5, A§10 | **Done** (tests). Money for a booking that is no longer held is recorded as `succeeded`; the booking stays as it is, and the visitor and every superadmin get an email about the refund |
 | PY-06 | Webhook handling is idempotent on the provider's event id, and the booking moves to `pending_confirmation` in the same transaction. | A§6.5, CLAUDE.md | **Done** (tests) |
-| PY-07 | Payment statuses are `initiated`, `pending`, `succeeded`, `failed`, `cancelled` and `refunded`. Admin payment endpoints are read only. | A§7 Payment, API | Partial: the statuses are done (database constraint, tests); the admin endpoints are to do |
+| PY-07 | Payment statuses are `initiated`, `pending`, `succeeded`, `failed`, `cancelled` and `refunded`. Admin payment endpoints are read only. | A§7 Payment, API | **Done** (tests) |
 | PY-08 | No card data reaches the backend. Logs never contain full provider payloads. | A§7 Payment, CLAUDE.md | **Done** (tests): messages are never logged or stored, only their id, outcome and result |
 | PY-09 | The mock provider is refused in production. | A§1 non-goals, CLAUDE.md | **Done** (`configuration_problems`, test) |
 | PY-10 | A real provider is chosen only by you (Q1 is still open). The adapter is provider-neutral. | A§14 Q1 | To do: the port for it is there (`PaymentProvider`), and production refuses to start without a real adapter |
@@ -220,7 +220,7 @@ not in the sources; they were decided in §15 D1.
 | ID | Requirement | Source | Status |
 |---|---|---|---|
 | AU-01 | The audit log is append-only: the application's database role can insert and select but not update or delete. Migrations run as a separate role. | A§7 AuditLog, your data model request | Partial: a database trigger refuses updates, truncation and deleting entries younger than one year (tests); separate database roles are to do (deployment) |
-| AU-02 | Logged: every admin login, MFA and re-auth attempt (success and failure); every content create, update, publish, unpublish, archive and delete; booking status changes; visitor disable and enable; CLI actions. | A§7 AuditLog | Partial: superadmin sign-in, codes, enrolment, re-auth, logout and commands done (tests); the rest is to do with its module |
+| AU-02 | Logged: every admin login, MFA and re-auth attempt (success and failure); every content create, update, publish, unpublish, archive and delete; booking status changes; visitor disable and enable; CLI actions. | A§7 AuditLog | Partial: everything named here is done (tests), except the actions of my security |
 | AU-03 | Entries record `actor`, `action`, entity, `changes` (with secrets and personal data redacted), `ipPrefix` (IPv4 /24, IPv6 /48), `userAgent` (at most 200), `requestId` and `outcome`. Never a full IP. | API `AuditLog`, A§7, A§14 Q7 | **Done** (tests) |
 | AU-04 | Entries are kept one year, then deleted by a job that runs as the migration role. | A§14 Q7 | **Done** (tests): a daily worker job, and the trigger refuses to delete newer entries. A separate database role is to do (deployment) |
 | AU-05 | Admin endpoints for the audit log are read only. | A§7, API | **Done** (tests) |
@@ -241,7 +241,7 @@ not in the sources; they were decided in §15 D1.
 | ID | Requirement | Source | Status |
 |---|---|---|---|
 | DS-01 | Only hashes of session, refresh, pending-MFA, verification, reset and recovery tokens are stored. Compare secrets in constant time. | CLAUDE.md | **Done** (tests). Recovery codes are hashed with a server key, being too short for a plain hash |
-| DS-02 | Business rules are enforced by database constraints too: unique emails and slugs, booking status values, non-negative seats, money as integer minor units with a currency. | CLAUDE.md, A§7 | Partial: visitor tables done (test); the rest is to do with its module |
+| DS-02 | Business rules are enforced by database constraints too: unique emails and slugs, booking status values, non-negative seats, money as integer minor units with a currency. | CLAUDE.md, A§7 | **Done** (tests) |
 | DS-03 | No real secret in code, tests, fixtures or commits. Gitleaks scans the tree and history in CI and pre-commit. | CLAUDE.md | **Done** (`make secrets`, CI) |
 | DS-04 | Dependencies are audited in CI (`pip-audit --strict`); CI actions are pinned by commit SHA. | CLAUDE.md | **Done** |
 | DS-05 | The API and worker run as a non-root user with a read-only filesystem and no Linux capabilities. | CLAUDE.md | **Done** (Dockerfile, compose) |
