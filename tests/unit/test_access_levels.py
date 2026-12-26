@@ -7,7 +7,7 @@ from typing import Any
 
 import yaml
 from fastapi import FastAPI
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 
 from app.core.access import Access, declare, route_access
 from app.main import API_PREFIX, create_app
@@ -24,16 +24,19 @@ def contract_paths() -> dict[str, Any]:
     return paths
 
 
-def api_routes(app: FastAPI) -> list[APIRoute]:
+def api_routes(app: FastAPI) -> list[RouteContext]:
+    """Every endpoint under /api/v1. `app.routes` alone does not show those of included
+    routers, so this walks into them."""
     return [
         route
-        for route in app.routes
-        if isinstance(route, APIRoute) and route.path.startswith(API_PREFIX + "/")
+        for route in iter_route_contexts(app.routes)
+        if isinstance(route.original_route, APIRoute)
+        and (route.path or "").startswith(API_PREFIX + "/")
     ]
 
 
-def operations(route: APIRoute) -> list[tuple[str, dict[str, Any] | None]]:
-    path_item = contract_paths().get(route.path.removeprefix(API_PREFIX), {})
+def operations(route: RouteContext) -> list[tuple[str, dict[str, Any] | None]]:
+    path_item = contract_paths().get((route.path or "").removeprefix(API_PREFIX), {})
     methods = sorted(route.methods or ())
     return [(method, path_item.get(method.lower())) for method in methods]
 
@@ -48,6 +51,22 @@ def expected_level(operation: dict[str, Any]) -> Access:
     levels = {SCHEME_LEVELS[name] for name in schemes if name in SCHEME_LEVELS}
     assert len(levels) == 1, f"ambiguous security {security}"
     return levels.pop()
+
+
+def test_the_walk_finds_every_served_operation() -> None:
+    """Without this, a walk that finds nothing would pass every test below."""
+    app = create_app(make_settings())
+    walked = {
+        (method.lower(), route.path) for route in api_routes(app) for method in route.methods or ()
+    }
+    served = {
+        (method, path)
+        for path, item in app.openapi()["paths"].items()
+        if path.startswith(API_PREFIX + "/")
+        for method in item
+    }
+    assert len(walked) >= 13
+    assert walked == served
 
 
 def test_every_api_route_declares_exactly_one_access_level() -> None:

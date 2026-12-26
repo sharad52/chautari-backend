@@ -12,7 +12,7 @@ from typing import Any
 
 from fastapi import Depends
 from fastapi.dependencies.models import Dependant
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, RouteContext
 
 
 class Access(StrEnum):
@@ -59,5 +59,5 @@ def _levels(dependant: Dependant) -> set[Access]:
     return found
 
 
-def route_access(route: APIRoute) -> set[Access]:
+def route_access(route: APIRoute | RouteContext) -> set[Access]:
     return _levels(route.dependant)
