@@ -17,6 +17,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.access import Access, bearer_token, register_access
 from app.core.bff import RequestMeta
@@ -206,3 +207,10 @@ async def current_visitor(request: Request, session: SessionDep) -> CurrentVisit
 register_access(current_visitor, Access.VISITOR)
 
 CurrentVisitorDep = Annotated[CurrentVisitor, Depends(current_visitor)]
+
+
+async def lock_active_visitor(session: AsyncSession, visitor_id: UUID) -> None:
+    """Keep the account as it is until the transaction ends. 401 if it was disabled or
+    deleted since the request was let in."""
+    if not is_active(await VisitorRepository(session).by_id(visitor_id, for_update=True)):
+        raise _expired()

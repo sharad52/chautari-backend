@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import Clock
 from app.core.ids import new_id
 from app.core.ratelimit import RateLimiter
+from app.modules.bookings.holds import HoldService
 from app.modules.bookings.limits import QUOTES
 from app.modules.bookings.models import Quote
 from app.modules.bookings.repository import BookingRepository
@@ -24,10 +25,12 @@ class QuoteService:
         self.limiter = limiter
         self.repo = BookingRepository(session)
         self.seats = SeatService(session, clock)
+        self.holds = HoldService(session, clock)
 
     async def create(self, visitor_id: UUID, body: QuoteIn) -> QuoteOut:
         await self.limiter.hit(QUOTES, str(visitor_id))
         package = await self.seats.bookable(body.package_id)
+        await self.holds.release(body.departure_id)
         await self.seats.check(package, body.departure_id, body.people, lock=False)
         now = self.clock.now()
         quote = Quote(

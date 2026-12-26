@@ -154,6 +154,27 @@ def plain_block(minimum: int, maximum: int) -> Rules:
     )
 
 
+def _drop_controls(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    return "".join(
+        char
+        for char in value
+        if char in "\n\t"
+        or not (char in BIDI_CONTROLS or unicodedata.category(char) in {"Cc", "Cs"})
+    )
+
+
+def free_text(maximum: int) -> Rules:
+    """What a visitor writes to us, trimmed. Invisible characters that come along when
+    people paste are dropped, not refused. Nothing may ever show it as HTML."""
+    return Rules(
+        BeforeValidator(_drop_controls),
+        BeforeValidator(_unix_lines),
+        StringConstraints(strip_whitespace=True, max_length=maximum),
+    )
+
+
 def rich_text(minimum: int, maximum: int) -> Rules:
     """The restricted Markdown. Anything outside it is refused, not stripped."""
     return Rules(

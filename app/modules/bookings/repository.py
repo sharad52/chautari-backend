@@ -1,14 +1,133 @@
 """The only place that queries the booking tables."""
 
+from collections.abc import Sequence
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.bookings.models import Quote
+from app.core.pagination import ordering
+from app.modules.bookings.models import HELD_STATUS, Booking, IdempotencyKey, Quote
+from app.modules.bookings.schemas import BookingFilters
+
+_SORTS = {
+    "createdAt": (Booking.created_at, Booking.id),
+    "departureDate": (Booking.departure_date, Booking.created_at, Booking.id),
+}
+
+
+def _ended(now: datetime) -> tuple[ColumnElement[bool], ...]:
+    return Booking.status == HELD_STATUS, Booking.hold_expires_at <= now
 
 
 class BookingRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    # ---- quotes and keys
+
     async def add_quote(self, quote: Quote) -> None:
         self.session.add(quote)
         await self.session.flush()
+
+    async def quote_of(self, visitor_id: UUID, quote_id: UUID) -> Quote | None:
+        query = select(Quote).where(Quote.id == quote_id, Quote.visitor_id == visitor_id)
+        return await self.session.scalar(query)
+
+    async def quote_is_used(self, quote_id: UUID) -> bool:
+        query = select(Booking.id).where(Booking.quote_id == quote_id)
+        return await self.session.scalar(query) is not None
+
+    async def claim_key(self, row: IdempotencyKey, forgotten_before: datetime) -> bool:
+        """Whether the key is new, or old enough to be used again. Waits for another
+        request with the same key to finish."""
+        values = {
+            "body_hash": row.body_hash,
+            "result_id": row.result_id,
+            "created_at": row.created_at,
+        }
+        name = {"visitor_id": row.visitor_id, "operation": row.operation, "key": row.key}
+        claimed = await self.session.scalar(
+            insert(IdempotencyKey)
+            .values(**name, **values)
+            .on_conflict_do_update(
+                index_elements=list(name),
+                set_=values,
+                where=IdempotencyKey.created_at <= forgotten_before,
+            )
+            .returning(IdempotencyKey.key)
+        )
+        return claimed is not None
+
+    async def key(self, visitor_id: UUID, operation: str, key: UUID) -> IdempotencyKey:
+        return await self.session.get_one(IdempotencyKey, (visitor_id, operation, key))
+
+    # ---- bookings
+
+    async def add_booking(self, booking: Booking) -> None:
+        self.session.add(booking)
+        await self.session.flush()
+
+    async def number_is_taken(self, number: str) -> bool:
+        query = select(Booking.id).where(Booking.booking_number == number)
+        return await self.session.scalar(query) is not None
+
+    async def booking(self, booking_id: UUID, *, lock: bool = False) -> Booking:
+        return await self.session.get_one(
+            Booking, booking_id, with_for_update=lock or None, populate_existing=True
+        )
+
+    async def by_number(self, visitor_id: UUID, number: str) -> Booking | None:
+        """Of this visitor only: anyone else's looks like one that does not exist."""
+        query = select(Booking).where(
+            Booking.booking_number == number, Booking.visitor_id == visitor_id
+        )
+        return await self.session.scalar(query)
+
+    async def page_of(
+        self, visitor_id: UUID, filters: BookingFilters
+    ) -> tuple[Sequence[Booking], int]:
+        mine = Booking.visitor_id == visitor_id
+        total = await self.session.scalar(select(func.count()).select_from(Booking).where(mine))
+        query = select(Booking).where(mine).order_by(*ordering(filters.sort, _SORTS))
+        rows = await self.session.scalars(query.offset(filters.offset).limit(filters.page_size))
+        return rows.all(), total or 0
+
+    async def hold_ends_of(self, visitor_id: UUID, now: datetime) -> Sequence[datetime]:
+        """When the unpaid bookings of a visitor let go of their seats, the soonest first."""
+        query = (
+            select(Booking.hold_expires_at)
+            .where(Booking.visitor_id == visitor_id, Booking.status == HELD_STATUS)
+            .where(Booking.hold_expires_at > now)
+            .order_by(Booking.hold_expires_at)
+        )
+        return [end for end in await self.session.scalars(query) if end is not None]
+
+    # ---- holds that have ended
+
+    async def departures_with_ended_holds(
+        self,
+        now: datetime,
+        *,
+        visitor_id: UUID | None = None,
+        departure_id: UUID | None = None,
+    ) -> Sequence[UUID]:
+        query = select(Booking.departure_id).where(*_ended(now)).distinct()
+        if visitor_id is not None:
+            query = query.where(Booking.visitor_id == visitor_id)
+        if departure_id is not None:
+            query = query.where(Booking.departure_id == departure_id)
+        return (await self.session.scalars(query.order_by(Booking.departure_id))).all()
+
+    async def lock_ended_holds(self, departure_id: UUID, now: datetime) -> Sequence[Booking]:
+        """The departure is locked already."""
+        query = (
+            select(Booking)
+            .where(Booking.departure_id == departure_id, *_ended(now))
+            .order_by(Booking.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return (await self.session.scalars(query)).all()

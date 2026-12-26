@@ -4,3 +4,4 @@ seats are safe in PostgreSQL."""
 from app.core.ratelimit import Limit
 
 QUOTES = Limit("quote", 30, 3600)
+BOOKINGS = Limit("booking", 10, 3600)

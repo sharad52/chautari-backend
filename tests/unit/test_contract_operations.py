@@ -59,9 +59,6 @@ NOT_BUILT = {
     ("post", "/admin/auth/mfa/rotate"),
     ("post", "/admin/auth/mfa/rotate/confirm"),
     ("delete", "/admin/auth/sessions/{id}"),
-    ("get", "/bookings"),
-    ("post", "/bookings"),
-    ("get", "/bookings/{bookingNumber}"),
     ("post", "/bookings/{bookingNumber}/cancel"),
     ("post", "/bookings/{bookingNumber}/cancellation-request"),
     ("post", "/payments"),
@@ -115,7 +112,7 @@ OPERATIONS = {key: value for key, value in IN_CONTRACT.items() if key not in NOT
 
 def test_every_built_operation_is_compared_and_nothing_else_is_served() -> None:
     assert set(IN_CONTRACT) >= NOT_BUILT
-    assert len(OPERATIONS) == 96
+    assert len(OPERATIONS) == 99
     assert set(operations_of(served(), "/api/v1")) == set(OPERATIONS)
 
 

@@ -3,13 +3,21 @@
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
+from uuid import uuid4
 
 import httpx
 from sqlalchemy import text
 
 from app.core.dates import nepal_date
-from tests.integration.conftest import Api, VerifiedVisitor
+from tests.integration.conftest import Api, VerifiedVisitor, make_verified_visitor
 from tests.integration.content_world import World
+
+LEAD = {
+    "fullName": "Asha Karki",
+    "email": "asha@example.com",
+    "phone": "+9779800000000",
+    "country": "NP",
+}
 
 
 def day(world: World, offset: int) -> str:
@@ -79,6 +87,24 @@ class Traveller:
         quote: dict[str, Any] = made.json()
         return quote
 
+    async def send_booking(
+        self, quote: dict[str, Any], key: str | None = None, **more: Any
+    ) -> httpx.Response:
+        body = {"quoteId": quote["id"], "leadTraveller": LEAD} | more
+        return await self.call("POST", "bookings", body, key or str(uuid4()))
+
+    async def book(self, trip: "Trip", people: int = 2, **more: Any) -> dict[str, Any]:
+        made = await self.send_booking(await self.quote(trip, people), **more)
+        assert made.status_code == 201, made.text
+        booking: dict[str, Any] = made.json()
+        return booking
+
+    async def read(self, number: str) -> dict[str, Any]:
+        found = await self.call("GET", f"bookings/{number}")
+        assert found.status_code == 200, found.text
+        booking: dict[str, Any] = found.json()
+        return booking
+
 
 @dataclass
 class Trip:
@@ -91,3 +117,7 @@ class Trip:
 async def make_trip(world: World, **date: Any) -> Trip:
     package = await world.add("packages", publish=True)
     return Trip(package, await add_date(world, package, **date))
+
+
+async def another_traveller(api: Api, name: str) -> Traveller:
+    return Traveller(api, await make_verified_visitor(api, f"{name}@example.com"))

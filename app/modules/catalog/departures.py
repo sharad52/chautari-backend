@@ -148,6 +148,9 @@ class DepartureService:
         item = await self._locked(departure_id)
         if item.seats_taken:
             raise ConflictError(code=ErrorCode.IN_USE)
-        await self.repo.delete_departure(item)
+        try:
+            await self.repo.delete_departure(item)
+        except IntegrityError:  # a booking that ended still belongs to this date
+            raise ConflictError(code=ErrorCode.IN_USE) from None
         await editor.record(self.audit, "delete", ("departure", departure_id))
         await self.session.commit()

@@ -1967,6 +1967,213 @@
         "title": "AuditLogPageOut",
         "type": "object"
       },
+      "BookingIn": {
+        "additionalProperties": false,
+        "properties": {
+          "leadTraveller": {
+            "$ref": "#/components/schemas/LeadTravellerIn"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Note",
+            "type": "string"
+          },
+          "quoteId": {
+            "format": "uuid",
+            "title": "Quoteid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quoteId",
+          "leadTraveller"
+        ],
+        "title": "BookingIn",
+        "type": "object"
+      },
+      "BookingOut": {
+        "properties": {
+          "amountPaid": {
+            "$ref": "#/components/schemas/MoneyOut"
+          },
+          "bookingNumber": {
+            "title": "Bookingnumber",
+            "type": "string"
+          },
+          "cancellationRequest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CancellationRequestOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "departureId": {
+            "format": "uuid",
+            "title": "Departureid",
+            "type": "string"
+          },
+          "holdExpiresAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holdexpiresat"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "leadTraveller": {
+            "$ref": "#/components/schemas/LeadTravellerOut"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "packageId": {
+            "format": "uuid",
+            "title": "Packageid",
+            "type": "string"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentStatusOut"
+            },
+            "title": "Payments",
+            "type": "array"
+          },
+          "people": {
+            "title": "People",
+            "type": "integer"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/SnapshotOut"
+          },
+          "status": {
+            "enum": [
+              "pending_payment",
+              "pending_confirmation",
+              "confirmed",
+              "cancellation_requested",
+              "cancelled",
+              "declined",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyOut"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "bookingNumber",
+          "packageId",
+          "departureId",
+          "snapshot",
+          "people",
+          "leadTraveller",
+          "note",
+          "total",
+          "amountPaid",
+          "status",
+          "holdExpiresAt",
+          "cancellationRequest",
+          "payments",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "title": "BookingOut",
+        "type": "object"
+      },
+      "BookingPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BookingOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pageSize": {
+            "title": "Pagesize",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "totalPages": {
+            "title": "Totalpages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page",
+          "pageSize",
+          "total",
+          "totalPages",
+          "items"
+        ],
+        "title": "BookingPageOut",
+        "type": "object"
+      },
+      "CancellationRequestOut": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "requestedAt": {
+            "format": "date-time",
+            "title": "Requestedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "requestedAt"
+        ],
+        "title": "CancellationRequestOut",
+        "type": "object"
+      },
       "ChangePasswordIn": {
         "additionalProperties": false,
         "properties": {
@@ -3307,6 +3514,68 @@
         "title": "ImageRefIn",
         "type": "object"
       },
+      "LeadTravellerIn": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "pattern": "^[A-Z]{2}$",
+            "title": "Country",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 254,
+            "title": "Email",
+            "type": "string"
+          },
+          "fullName": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Fullname",
+            "type": "string"
+          },
+          "phone": {
+            "pattern": "^\\+[1-9][0-9]{6,14}$",
+            "title": "Phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fullName",
+          "email",
+          "phone",
+          "country"
+        ],
+        "title": "LeadTravellerIn",
+        "type": "object"
+      },
+      "LeadTravellerOut": {
+        "properties": {
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "fullName": {
+            "title": "Fullname",
+            "type": "string"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fullName",
+          "email",
+          "phone",
+          "country"
+        ],
+        "title": "LeadTravellerOut",
+        "type": "object"
+      },
       "LinkIn": {
         "additionalProperties": false,
         "properties": {
@@ -4140,6 +4409,62 @@
           "password"
         ],
         "title": "PasswordConfirmIn",
+        "type": "object"
+      },
+      "PaymentStatusOut": {
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/MoneyOut"
+          },
+          "failureCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failurecode"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "initiated",
+              "pending",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "refunded"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "verifiedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verifiedat"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "amount",
+          "verifiedAt",
+          "failureCode"
+        ],
+        "title": "PaymentStatusOut",
         "type": "object"
       },
       "PriceIn": {
@@ -6469,6 +6794,34 @@
           "pages"
         ],
         "title": "SitemapOut",
+        "type": "object"
+      },
+      "SnapshotOut": {
+        "properties": {
+          "departureDate": {
+            "format": "date",
+            "title": "Departuredate",
+            "type": "string"
+          },
+          "packageSlug": {
+            "title": "Packageslug",
+            "type": "string"
+          },
+          "packageTitle": {
+            "title": "Packagetitle",
+            "type": "string"
+          },
+          "pricePerPerson": {
+            "$ref": "#/components/schemas/MoneyOut"
+          }
+        },
+        "required": [
+          "packageSlug",
+          "packageTitle",
+          "departureDate",
+          "pricePerPerson"
+        ],
+        "title": "SnapshotOut",
         "type": "object"
       },
       "SocialIn": {
@@ -11326,6 +11679,127 @@
         ]
       }
     },
+    "/api/v1/bookings": {
+      "get": {
+        "operationId": "list_my_bookings_api_v1_bookings_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Pagesize",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "-createdAt",
+              "enum": [
+                "-createdAt",
+                "departureDate"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List My Bookings",
+        "tags": [
+          "bookings"
+        ]
+      },
+      "post": {
+        "operationId": "create_booking_api_v1_bookings_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Booking",
+        "tags": [
+          "bookings"
+        ]
+      }
+    },
     "/api/v1/bookings/quote": {
       "post": {
         "operationId": "create_quote_api_v1_bookings_quote_post",
@@ -11362,6 +11836,48 @@
           }
         },
         "summary": "Create Quote",
+        "tags": [
+          "bookings"
+        ]
+      }
+    },
+    "/api/v1/bookings/{bookingNumber}": {
+      "get": {
+        "operationId": "get_my_booking_api_v1_bookings__bookingNumber__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingNumber",
+            "required": true,
+            "schema": {
+              "title": "Bookingnumber",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get My Booking",
         "tags": [
           "bookings"
         ]

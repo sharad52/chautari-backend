@@ -1,15 +1,16 @@
 """Bodies of /bookings and /payments, matching docs/api/openapi.yaml. No request has a
 price: a client that sends one gets 422."""
 
-from datetime import datetime
-from typing import Annotated, Self
+from datetime import date, datetime
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import Field
 
-from app.core.fields import MoneyOut
-from app.core.schemas import RequestModel, ResponseModel
-from app.modules.bookings.models import Quote
+from app.core.fields import MoneyOut, Phone, free_text
+from app.core.pagination import PageMetaOut, PageParams
+from app.core.schemas import Email, FullName, RequestModel, ResponseModel, SparseModel
+from app.modules.bookings.models import Booking, Quote
 
 
 class QuoteIn(RequestModel):
@@ -41,3 +42,117 @@ class QuoteOut(ResponseModel):
                 "expires_at": quote.expires_at,
             }
         )
+
+
+class LeadTravellerIn(RequestModel):
+    full_name: FullName
+    email: Email
+    phone: Phone
+    country: Annotated[str, Field(pattern=r"^[A-Z]{2}$")]
+
+
+class BookingIn(RequestModel):
+    quote_id: UUID
+    lead_traveller: LeadTravellerIn
+    note: Annotated[str, free_text(1000)] = ""
+
+
+class BookingFilters(PageParams):
+    sort: Literal["-createdAt", "departureDate"] = "-createdAt"
+
+
+BookingStatus = Literal[
+    "pending_payment",
+    "pending_confirmation",
+    "confirmed",
+    "cancellation_requested",
+    "cancelled",
+    "declined",
+    "expired",
+]
+
+
+class LeadTravellerOut(ResponseModel):
+    full_name: str
+    email: str
+    phone: str
+    country: str
+
+
+class SnapshotOut(ResponseModel):
+    package_slug: str
+    package_title: str
+    departure_date: date
+    price_per_person: MoneyOut
+
+
+class CancellationRequestOut(ResponseModel):
+    reason: str
+    requested_at: datetime
+
+
+class PaymentStatusOut(ResponseModel):
+    id: UUID
+    status: Literal["initiated", "pending", "succeeded", "failed", "cancelled", "refunded"]
+    amount: MoneyOut
+    verified_at: datetime | None
+    failure_code: str | None
+
+
+class BookingOut(SparseModel, ResponseModel):
+    id: UUID
+    booking_number: str
+    package_id: UUID
+    departure_id: UUID
+    snapshot: SnapshotOut
+    people: int
+    lead_traveller: LeadTravellerOut
+    note: str | None
+    total: MoneyOut
+    amount_paid: MoneyOut
+    status: BookingStatus
+    hold_expires_at: datetime | None
+    cancellation_request: CancellationRequestOut | None
+    payments: list[PaymentStatusOut]
+    created_at: datetime
+    updated_at: datetime
+    version: int
+
+    @classmethod
+    def of(cls, booking: Booking) -> Self:
+        def money(amount: int) -> MoneyOut:
+            return MoneyOut.model_validate({"amount": amount, "currency": booking.price_currency})
+
+        request = None
+        if booking.cancel_requested_at is not None:
+            request = {"reason": booking.cancel_reason, "requested_at": booking.cancel_requested_at}
+        columns = {
+            name: getattr(booking, name)
+            for name in cls.model_fields
+            if name in Booking.__table__.columns
+        }
+        return cls.model_validate(
+            columns
+            | {
+                "snapshot": {
+                    "package_slug": booking.package_slug,
+                    "package_title": booking.package_title,
+                    "departure_date": booking.departure_date,
+                    "price_per_person": money(booking.price_amount),
+                },
+                "lead_traveller": {
+                    "full_name": booking.lead_name,
+                    "email": booking.lead_email,
+                    "phone": booking.lead_phone,
+                    "country": booking.lead_country,
+                },
+                "total": money(booking.total_amount),
+                "amount_paid": money(booking.paid_amount),
+                "cancellation_request": request,
+                "payments": [],
+            }
+        )
+
+
+class BookingPageOut(PageMetaOut):
+    items: list[BookingOut]
