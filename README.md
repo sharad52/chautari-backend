@@ -147,7 +147,7 @@ An account accepts 30 authenticator codes per hour. If someone who knows the pas
 | `make docker-build` | Build the API and worker image |
 | `make help` | List every command |
 
-Integration tests run on real services. They use `TEST_DATABASE_URL`, or `DATABASE_URL` when it names a test database, from the environment or `.env`; otherwise they start containers with Testcontainers (Docker must be running), as CI does. They empty the database, so its name must contain the word `test`: any other database set in the environment or in `TEST_DATABASE_URL` is refused. On your Redis server they use databases 14 and 15. `make check` runs them as two halves at once; the second half uses its own schema, `chautari_second_half`, and removes it afterwards.
+Integration tests run on real services. They use `TEST_DATABASE_URL` from the environment or `.env`; otherwise they start containers with Testcontainers (Docker must be running), as CI does. They empty the database, so its name must contain the word `test`: any other database set in the environment or in `TEST_DATABASE_URL` is refused, and so is the one in `DATABASE_URL` in `.env`, whatever its name is: it holds data to keep. On your Redis server they use databases 14 and 15. `make check` runs them as two halves at once; the second half uses its own schema, `chautari_second_half`, and removes it afterwards.
 
 Other `chautari` commands: `api`, `worker`, `check-config`, `openapi` (`uv run chautari --help`).
 

@@ -9,6 +9,7 @@ from tests.backends import (
     choose_database_url,
     choose_redis_url,
     is_test_database,
+    keep_off_the_app_database,
 )
 
 TEST = "postgresql+asyncpg://u:p@localhost:5433/treking_site_test_db"
@@ -39,10 +40,6 @@ def test_test_database_url_wins_over_database_url() -> None:
     both = {"DATABASE_URL": DEV, "TEST_DATABASE_URL": TEST}
     assert choose_database_url(both, {}) == TEST
     assert choose_database_url({}, both) == TEST
-
-
-def test_dotenv_database_url_is_used_when_it_is_a_test_database() -> None:
-    assert choose_database_url({}, {"DATABASE_URL": TEST}) == TEST
 
 
 def test_dotenv_development_database_falls_back_to_containers() -> None:
@@ -86,3 +83,29 @@ def test_redis_never_uses_the_development_database() -> None:
         == f"redis://:p@h:1/{TEST_REDIS_DATABASE}"
     )
     assert choose_redis_url({}, {}) is None
+
+
+def test_the_database_of_the_app_is_never_chosen_from_dotenv() -> None:
+    """It holds data to keep, also when its name says it is for tests."""
+    assert choose_database_url({}, {"DATABASE_URL": TEST}) is None
+
+
+@pytest.mark.parametrize(
+    "chosen",
+    [
+        TEST,
+        TEST.replace("u:p@localhost", "other:q@127.0.0.1"),
+        TEST.replace("+asyncpg", ""),
+        TEST + "?ssl=disable",
+    ],
+)
+def test_the_database_of_the_app_is_refused_however_it_is_named(chosen: str) -> None:
+    with pytest.raises(UnsafeTestDatabaseError):
+        keep_off_the_app_database(chosen, {"DATABASE_URL": TEST})
+
+
+def test_other_databases_may_be_emptied() -> None:
+    other = TEST.replace("treking_site_test_db", "chautari_test")
+    for app in ({"DATABASE_URL": TEST}, {"DATABASE_URL": ""}, {}):
+        assert keep_off_the_app_database(other, app) == other
+        assert keep_off_the_app_database(None, app) is None
