@@ -1,6 +1,6 @@
 # Bookings and Payments Implementation Plan (group 5 of 8)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** A signed-in visitor gets a price, books seats that are really held, pays on a hosted checkout, and sees the booking as paid only after the provider has proved it.
 
@@ -68,8 +68,8 @@
 - `check(package, departure_id, people, *, lock: bool) -> Departure`.
 - `lock(departure_id) -> Departure`; `move(departure, people, old: SeatState, new: SeatState)`, with `SeatState` = `held`, `booked`, `none`.
 
-- [ ] **Step 1: Failing tests.** In this order, as the frontend's test backend does: date of another package 422 `not_found`; cancelled 409 `departure_cancelled`; today or earlier in Nepal 422 `past_departure`; closed or full 409 `sold_out`; more than the group maximum 422 `above_group_maximum` on `people`; more than the seats left 409 `not_enough_seats`; too few 422 `below_group_minimum`, unless others already fill the minimum. Every seat move, and one below zero is refused.
-- [ ] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Let bookings read prices and move seats"`
+- [x] **Step 1: Failing tests.** In this order, as the frontend's test backend does: date of another package 422 `not_found`; cancelled 409 `departure_cancelled`; today or earlier in Nepal 422 `past_departure`; closed or full 409 `sold_out`; more than the group maximum 422 `above_group_maximum` on `people`; more than the seats left 409 `not_enough_seats`; too few 422 `below_group_minimum`, unless others already fill the minimum. Every seat move, and one below zero is refused.
+- [x] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Let bookings read prices and move seats"`
 
 ### Task 2: Quotes
 
@@ -79,8 +79,8 @@
 
 Database rules: people 1–30; total equals price times people; a booking number has the right form and is unique; one booking per quote; a hold time exactly while `pending_payment`; the known statuses; the cancellation reason and its time together or not at all.
 
-- [ ] **Step 1: Failing tests.** Price comes from the package; expiry after exactly 15 minutes; a later price change does not alter a quote; extra `price`, `total`, `visitorId` 422; signed out 401; admin token refused; the 31st quote 429; the migration goes up, down and up.
-- [ ] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Add quotes"`
+- [x] **Step 1: Failing tests.** Price comes from the package; expiry after exactly 15 minutes; a later price change does not alter a quote; extra `price`, `total`, `visitorId` 422; signed out 401; admin token refused; the 31st quote 429; the migration goes up, down and up.
+- [x] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Add quotes"`
 
 ### Task 3: Booking with held seats
 
@@ -90,7 +90,7 @@ Database rules: people 1–30; total equals price times people; a booking number
 - `idempotent(session, visitor_id, operation, key, body) -> UUID | None`: the earlier result, or None if this call owns the key. Stored in the same transaction as the result, so a failed attempt can be repeated.
 - `BookingService.create / list_mine / get_mine`; `release_ended_holds(departure_id | visitor_id)`, run before seats are counted and before a visitor reads their bookings.
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
   - Snapshot, total, `amountPaid` 0, `holdExpiresAt` = quote expiry plus 15 minutes, version 1; seats held; answers match the contract.
   - Quote expired or used 409 `quote_expired`; another visitor's quote 404; package unpublished 404; date cancelled or full meanwhile 409. The stored price stays when the package price changed.
   - No key, or not a UUID, 422; same key and body gives the same booking, also ten at once; other body 409 `idempotency_mismatch`; two visitors may use the same key.
@@ -99,7 +99,7 @@ Database rules: people 1–30; total equals price times people; a booking number
   - A taken booking number is replaced by a new one. The note is trimmed, at most 1000 characters.
   - A hold that has ended frees its seats for the next booking without the worker.
   - List: own bookings only, both sorts, pages, and a query count that does not grow with the page.
-- [ ] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Add bookings with held seats"`
+- [x] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Add bookings with held seats"`
 
 ### Task 4: Cancel, ask to cancel, expire, delete the account
 
@@ -107,13 +107,13 @@ Database rules: people 1–30; total equals price times people; a booking number
 
 **Produces:** `expire_bookings` and `clean_booking_records` (used keys after 24 hours, unused quotes after a day); `BookingService.visitor_deleted(visitor_id)`, called in the transaction that deletes the account.
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
   - Every move of BK-06 that belongs to the visitor or the system works; every other combination gets 409 `invalid_state` and changes nothing.
   - Cancelling releases the seats, once, also with two calls at the same moment or together with expiry.
   - The expiry job run twice, or by two workers at once, gives back the seats once; one failing booking does not stop the others.
   - Account deletion follows Q4, also at the same moment as a new booking.
   - One audit entry per change (`booking.cancel`, `booking.request_cancellation`, `booking.expire`), without name, email or reason.
-- [ ] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Add cancelling, expiry and account deletion for bookings"`
+- [x] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Add cancelling, expiry and account deletion for bookings"`
 
 **Review of Part A, fixes, all checks, local merge.**
 
@@ -130,13 +130,13 @@ Database rules: people 1–30; total equals price times people; a booking number
 - `PaymentProvider` (protocol): `name`; `start(checkout) -> Started(url, reference)`; `verify(headers, body) -> Event`; `lookup(reference) -> Event | None`. `Event`: id, payment id, reference, outcome, amount, currency.
 - `MockProvider`; settings `PAYMENT_CHECKOUT_HOSTS` and `MOCK_CHECKOUT_URL`, with working defaults for development.
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
   - Charges the stored total; `amount` in the body 422; someone else's booking 404.
   - Not `pending_payment`, or a payment is `pending`: 409 `invalid_state`. Date cancelled: 409 `departure_cancelled`.
   - The same key gives the same checkout; a new key cancels the abandoned one; checkout expiry never passes the hold; the return address is built from `FRONTEND_URL`.
   - A checkout address that is not `https` on a listed host is never returned.
   - Provider down or slower than 5 seconds: payment `failed` with `provider_unavailable`, a 5xx answer with code `server`, no lock held meanwhile, and the next attempt works.
-- [ ] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Start payments on a hosted checkout"`
+- [x] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Start payments on a hosted checkout"`
 
 ### Task 6: Webhook, lookup and return
 
@@ -144,7 +144,7 @@ Database rules: people 1–30; total equals price times people; a booking number
 
 **Produces:** `settle(event)`, the only code that may mark a payment as paid, used by webhook and lookup; table `payment_events` (provider and event id unique, outcome, time, no payload); `POST /payments/webhooks/{provider}`; `POST /payments/{id}/return`; emails `booking.payment_received` and `booking.refund_needed`.
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
   - Signature over the exact bytes, compared in constant time, checked before parsing. Missing, wrong, changed body, older than 5 minutes, or unknown provider: 401 and nothing stored. The service token is not needed, and does not help.
   - Paid: payment `succeeded`, booking `pending_confirmation`, `amountPaid` set, hold cleared, seats moved from held to booked, all in one transaction with the audit entry and email message.
   - Wrong amount, currency or reference: recorded, logged as an error, 204, no change. Unknown payment: the same.
@@ -153,7 +153,7 @@ Database rules: people 1–30; total equals price times people; a booking number
   - A return with `status=paid` changes nothing, stores at most 20 fields of 500 characters, and starts a lookup. A lookup that says paid settles the payment; the expiry job also looks up once before it releases seats.
   - Webhook and expiry at the same moment, 50 rounds: seats and statuses always agree.
   - Logs and tables contain no payload, signature or secret.
-- [ ] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Settle payments from signed webhooks and lookups"`
+- [x] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Settle payments from signed webhooks and lookups"`
 
 ### Task 7: The test provider
 
@@ -161,8 +161,8 @@ Database rules: people 1–30; total equals price times people; a booking number
 
 **Produces:** `chautari dev:checkout`, a separate small program: a page marked "Test payment page, no money moves" with the buttons paid, failed, cancelled and pending. Each sends a signed webhook to the API and returns the browser to the frontend.
 
-- [ ] **Step 1: Failing tests.** Refuses to start outside development; the payment details in its address are signed, so a changed amount or return address is refused; each button gives the right payment status through the real webhook; no field for card data.
-- [ ] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Add a test payment provider for development"`
+- [x] **Step 1: Failing tests.** Refuses to start outside development; the payment details in its address are signed, so a changed amount or return address is refused; each button gives the right payment status through the real webhook; no field for card data.
+- [x] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Add a test payment provider for development"`
 
 **Review of Part B, fixes, all checks, local merge.**
 
@@ -174,22 +174,22 @@ Database rules: people 1–30; total equals price times people; a booking number
 
 **Files:** Create `app/modules/bookings/refresh.py`, `tests/integration/test_refresh.py`. Modify `app/core/config.py`, `.env.example`.
 
-- [ ] **Step 1: Failing tests.** One outbox message whenever seats are held or released; the call is signed and carries only page addresses; without `REVALIDATE_URL` nothing is sent; a frontend that is down never affects a booking, and the call is repeated later; outside development a set address needs `https` and a secret of at least 32 characters.
-- [ ] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Ask the frontend to refresh pages after a booking"`
+- [x] **Step 1: Failing tests.** One outbox message whenever seats are held or released; the call is signed and carries only page addresses; without `REVALIDATE_URL` nothing is sent; a frontend that is down never affects a booking, and the call is repeated later; outside development a set address needs `https` and a secret of at least 32 characters.
+- [x] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Ask the frontend to refresh pages after a booking"`
 
 ### Task 9: Sample bookings
 
 **Files:** Create `seed/bookings.json`. Modify `app/seed.py`, `app/cli.py`, `tests/integration/test_seed.py`, `README.md`.
 
-- [ ] **Step 1: Failing tests.** 2 visitors, 8 bookings and their payments as in Q5, loaded through the services; seat counts unchanged; a second run changes nothing; a database that already holds the content gets only the bookings; a date the owner removed or changed is skipped, not broken; refused outside development; no password printed or stored in the repository.
-- [ ] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Load sample bookings"`
+- [x] **Step 1: Failing tests.** 2 visitors, 8 bookings and their payments as in Q5, loaded through the services; seat counts unchanged; a second run changes nothing; a database that already holds the content gets only the bookings; a date the owner removed or changed is skipped, not broken; refused outside development; no password printed or stored in the repository.
+- [x] **Step 2: Run (FAIL), implement, run (PASS), all checks, commit** `"Load sample bookings"`
 
 ### Task 10: Live run
 
-- [ ] API, worker, test provider, PostgreSQL 18, Redis and MinIO in throwaway containers. Through the frontend's own client and strict schemas, from a temporary copy: quote, book, pay, failed then retry, forged return, cancel, ask to cancel, another visitor's booking.
-- [ ] The same in the frontend's own booking pages in http mode, including the redirect to `https://checkout.localhost`.
-- [ ] 50 visitors booking the same date at once: no seat sold twice, no error 500.
-- [ ] Requirement statuses, README, the approved contract addition. Commit `"Record the bookings and payments group"`
+- [x] API, worker, test provider, PostgreSQL 18, Redis and MinIO in throwaway containers. Through the frontend's own client and strict schemas, from a temporary copy: quote, book, pay, failed then retry, forged return, cancel, ask to cancel, another visitor's booking.
+- [x] The same in the frontend's own booking pages in http mode, including the redirect to `https://checkout.localhost`.
+- [x] 50 visitors booking the same date at once: no seat sold twice, no error 500.
+- [x] Requirement statuses, README, the approved contract addition. Commit `"Record the bookings and payments group"`
 
 **Review of Part C, fixes, all checks, local merge.**
 

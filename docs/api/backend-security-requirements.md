@@ -126,23 +126,23 @@ not in the sources; they were decided in §15 D1.
 | RL-03 | A **429** carries `Retry-After` (whole seconds, at least 1) and `retryAfter` in the body with the same value. | API `RateLimited`, `Problem` | **Done** (`RateLimitedError`, test) |
 | RL-04 | Counters are atomic (one Redis script or transaction per check), so parallel requests cannot pass the limit. | Your visitor auth request | **Done** (parallel tests) |
 | RL-05 | When patterns look automated, the backend answers **401** with `captchaRequired: true` and from then on needs a valid `captchaToken`. The provider is chosen with the frontend; until then the backend never sets `captchaRequired` (§15 D4). | API `Problem.captchaRequired`, `LoginRequest.captchaToken`, A§10 | To do |
-| RL-06 | Endpoints with a 429 in the contract: all of `/auth/*` except `logout`, `logout-all` and `GET`/`PATCH /auth/me`; all of `/admin/auth/*` up to `password`; `POST /bookings/quote`, `POST /bookings`, `POST /payments`, `POST /payments/{id}/return`; `POST /admin/media`. | API | Partial: `/auth/*` and the built `/admin/auth/*` done; the rest is to do with its module |
+| RL-06 | Endpoints with a 429 in the contract: all of `/auth/*` except `logout`, `logout-all` and `GET`/`PATCH /auth/me`; all of `/admin/auth/*` up to `password`; `POST /bookings/quote`, `POST /bookings`, `POST /payments`, `POST /payments/{id}/return`; `POST /admin/media`. | API | Partial: `/auth/*`, the built `/admin/auth/*`, media uploads, quotes, bookings, payments and returns done (tests); the rest is to do with its module. Returns: 60 per address per hour, a limit D1 does not set |
 | RL-07 | Visitor limits fail open when Redis is down (log and alert); admin sign-in limits fail closed (SA-11). The admin upload limit protects the processor, not a password, and fails open. | Your architecture request, CLAUDE.md (Redis is not the source of truth) | **Done** (tests) |
 
 ## 6. Access control and input
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| AC-01 | A visitor reaches only their own bookings and payments. Another visitor's booking number gets **404** `not_found`, the same as an unknown one. | API `GET /bookings/{bookingNumber}`, A§10, CLAUDE.md | To do (booking) |
-| AC-02 | `visitorId`, owner ids, prices, totals, roles and statuses come from the session and the database, never from the request body. | A§7 Booking, CLAUDE.md | Partial: visitor auth done (test); booking and payment are to do |
-| AC-03 | Every request body uses its own request schema, separate from the response schema, and rejects unknown fields with **422** `validation` (`extra_forbidden`). This applies to all bodies, not only the four the contract marks `additionalProperties: false`. | CLAUDE.md, API | Partial: done (tests) for `/auth/*`, `/admin/auth/*` and all content; bookings and payments are to do |
+| AC-01 | A visitor reaches only their own bookings and payments. Another visitor's booking number gets **404** `not_found`, the same as an unknown one. | API `GET /bookings/{bookingNumber}`, A§10, CLAUDE.md | **Done** (tests) |
+| AC-02 | `visitorId`, owner ids, prices, totals, roles and statuses come from the session and the database, never from the request body. | A§7 Booking, CLAUDE.md | **Done** (tests) |
+| AC-03 | Every request body uses its own request schema, separate from the response schema, and rejects unknown fields with **422** `validation` (`extra_forbidden`). This applies to all bodies, not only the four the contract marks `additionalProperties: false`. | CLAUDE.md, API | Partial: done (tests) for every endpoint built so far; the admin sales endpoints are to do |
 | AC-04 | Validation errors list `fields` with `path`, `code` and `message`, and never echo the submitted value. | API `FieldError` | **Done** (test) |
 | AC-05 | Public endpoints (`/public/*`) return `published` content only. Draft and archived items get **404**. | API `info.description`, A§7 | **Done** (tests): also inside other items, in counts and in the sitemap. A package is shown only while its destination and route are published too |
 | AC-06 | Public guide responses never contain `licenceNumber` or `contact`; the public response schema does not have those fields. | A§7 Guide | **Done** (test walks every public endpoint) |
 | AC-07 | The admin visitor list returns name, email, country, status, bookings count and dates only. Phone appears only on the detail. | A§7 Visitor, API `AdminVisitorSummary` | To do |
-| AC-08 | Pagination is capped at `pageSize` 100; `q` is 1–100 characters; `sort` accepts only the values listed for that endpoint, otherwise **422**. | API parameters | Partial: done for the audit log and all content lists (tests); bookings, payments and visitors are to do. The contract and the frontend differ on some `sort` values: see the content plan |
-| AC-09 | Parameterised queries only, through SQLAlchemy. No SQL built from strings, including `sort` and `q`. | CLAUDE.md | Partial: done for every module so far; bookings and payments are to do |
-| AC-10 | Path ids are UUIDs and booking numbers match `^HST-[A-HJ-NP-Z2-9]{6}$`; anything else gets 422 (or 404 for a well-formed id that does not exist). | API parameters | Partial: UUIDs are done everywhere so far (tests); booking numbers are to do. An impossible slug in a public address gets **404**, like an unknown one |
+| AC-08 | Pagination is capped at `pageSize` 100; `q` is 1–100 characters; `sort` accepts only the values listed for that endpoint, otherwise **422**. | API parameters | Partial: done for the audit log, all content lists and a visitor's own bookings (tests); the admin lists of bookings, payments and visitors are to do. The contract and the frontend differ on some `sort` values: see the content plan |
+| AC-09 | Parameterised queries only, through SQLAlchemy. No SQL built from strings, including `sort` and `q`. | CLAUDE.md | Partial: done for every module so far; the admin sales lists are to do |
+| AC-10 | Path ids are UUIDs and booking numbers match `^HST-[A-HJ-NP-Z2-9]{6}$`; anything else gets 422 (or 404 for a well-formed id that does not exist). | API parameters | **Done** for everything built so far (tests). An impossible slug in a public address gets **404**, like an unknown one |
 | AC-11 | A JSON request body is limited in size; larger bodies get **413** `payload_too_large` (1 MB, enforced while reading the body, §15 D7). | API `payload_too_large` code | **Done** (tests) |
 
 ## 7. Content integrity
@@ -177,12 +177,12 @@ not in the sources; they were decided in §15 D1.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| BK-01 | `POST /bookings/quote` takes package id, departure id and people only, and prices the trip from the package. The quote expires after 15 min. | API `QuoteRequest`, A§7 Quote | To do (booking) |
-| BK-02 | `POST /bookings` takes a quote id, the lead traveller and a note, never a price. The booking uses the stored quote and keeps a snapshot (slug, title, date, price per person). | API `CreateBookingRequest`, A§7 Booking | To do |
-| BK-03 | Creating a booking locks the departure row, checks the quote and seats again, and holds the seats until the quote expires. Errors: **409** `quote_expired`, `sold_out`, `not_enough_seats`, `departure_cancelled`. | A§6.5, API `Conflict` | To do |
-| BK-04 | `POST /bookings` and `POST /payments` need an `Idempotency-Key` (UUID). Same key and same body return the same result; keys are scoped to the visitor. A reused key with a different body gets **409** `idempotency_mismatch`; keys are kept 24 h (§15 D6). | API `IdempotencyKey`, A§8 | To do |
-| BK-05 | Booking numbers are `HST-` plus 6 characters from `A-HJ-NP-Z2-9`, generated with `secrets` and unique. | API `BookingNumber`, A§14 Q8 | To do |
-| BK-06 | Only these status changes are allowed, by these actors. Anything else gets **409** `invalid_state`. | A§7 Booking | To do |
+| BK-01 | `POST /bookings/quote` takes package id, departure id and people only, and prices the trip from the package. The quote expires after 15 min. | API `QuoteRequest`, A§7 Quote | **Done** (tests) |
+| BK-02 | `POST /bookings` takes a quote id, the lead traveller and a note, never a price. The booking uses the stored quote and keeps a snapshot (slug, title, date, price per person). | API `CreateBookingRequest`, A§7 Booking | **Done** (tests) |
+| BK-03 | Creating a booking locks the departure row, checks the quote and seats again, and holds the seats until 15 minutes after the quote expires, so 15 to 30 minutes to pay (changed 2026-12-26). Errors: **409** `quote_expired`, `sold_out`, `not_enough_seats`, `departure_cancelled`. | A§6.5, API `Conflict` | **Done** (tests; live: 50 visitors at once for 12 seats made 12 bookings) |
+| BK-04 | `POST /bookings` and `POST /payments` need an `Idempotency-Key` (UUID). Same key and same body return the same result; keys are scoped to the visitor. A reused key with a different body gets **409** `idempotency_mismatch`; keys are kept 24 h (§15 D6). | API `IdempotencyKey`, A§8 | **Done** (tests) |
+| BK-05 | Booking numbers are `HST-` plus 6 characters from `A-HJ-NP-Z2-9`, generated with `secrets` and unique. | API `BookingNumber`, A§14 Q8 | **Done** (tests) |
+| BK-06 | Only these status changes are allowed, by these actors. Anything else gets **409** `invalid_state`. | A§7 Booking | **Done** for the moves of the backend and the visitor (tests); those of the admin come with the admin sales endpoints |
 
 | From | To | Who |
 |---|---|---|
@@ -197,23 +197,23 @@ not in the sources; they were decided in §15 D1.
 | ID | Requirement | Source | Status |
 |---|---|---|---|
 | BK-07 | `POST /admin/bookings/{id}/status` treats `to` as a **requested** transition. The server checks it against the table above and `allowedTransitions`; it never writes a status it has not checked. The contract stays as it is (§15 D5). | API `BookingStatusChange`, CLAUDE.md | To do |
-| BK-08 | Only the lead traveller's details are collected. Other travellers are a count. The note is at most 1000 characters; the UI warns against passport and card numbers. | A§7 Booking | To do |
-| BK-09 | Hold expiry runs as an idempotent job that releases seats and moves the booking to `expired`, so a lost job run cannot leak seats. | A§7, CLAUDE.md | To do |
+| BK-08 | Only the lead traveller's details are collected. Other travellers are a count. The note is at most 1000 characters; the UI warns against passport and card numbers. | A§7 Booking | **Done** (tests) |
+| BK-09 | Hold expiry runs as an idempotent job that releases seats and moves the booking to `expired`, so a lost job run cannot leak seats. | A§7, CLAUDE.md | **Done** (tests). It asks the provider first. Reading, quoting and booking also release ended holds, so a stopped worker blocks no sale |
 
 ## 10. Payments
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| PY-01 | `POST /payments` takes a booking number only and charges the booking's stored total. | API `CreatePaymentRequest` | To do (booking) |
-| PY-02 | `redirectUrl` is a hosted checkout on an allowlisted provider host. Return and cancel URLs come from server config, never from the client. | API `PaymentStart`, A§10 | To do |
-| PY-03 | A return redirect is never proof of payment. `POST /payments/{id}/return` stores the parameters (at most 20, each at most 500 characters) and may start a server-to-server lookup. | API, A§1 anti-goals, A§6.5 | To do |
-| PY-04 | `POST /payments/webhooks/{provider}` needs no BFF key. It verifies the provider signature over the **raw** body with `PAYMENT_WEBHOOK_SECRET` in constant time before parsing. A bad signature gets **401**. | API, A§6.5, CLAUDE.md | To do |
-| PY-05 | A webhook marks a payment `succeeded` only when the amount, currency and provider reference match the stored payment. Duplicates return **204** and change nothing. | API, A§6.5, A§10 | To do |
-| PY-06 | Webhook handling is idempotent on the provider's event id, and the booking moves to `pending_confirmation` in the same transaction. | A§6.5, CLAUDE.md | To do |
-| PY-07 | Payment statuses are `initiated`, `pending`, `succeeded`, `failed`, `cancelled` and `refunded`. Admin payment endpoints are read only. | A§7 Payment, API | To do |
-| PY-08 | No card data reaches the backend. Logs never contain full provider payloads. | A§7 Payment, CLAUDE.md | Partial: log redaction is done; payload logging is to do |
+| PY-01 | `POST /payments` takes a booking number only and charges the booking's stored total. | API `CreatePaymentRequest` | **Done** (tests) |
+| PY-02 | `redirectUrl` is a hosted checkout on an allowlisted provider host. Return and cancel URLs come from server config, never from the client. | API `PaymentStart`, A§10 | **Done** (tests) |
+| PY-03 | A return redirect is never proof of payment. `POST /payments/{id}/return` stores the parameters (at most 20, each at most 500 characters) and may start a server-to-server lookup. | API, A§1 anti-goals, A§6.5 | **Done** (tests). The provider is asked at the return, before a hold ends, and then at growing intervals for two days while it has not said how a payment ended |
+| PY-04 | `POST /payments/webhooks/{provider}` needs no BFF key. It verifies the provider signature over the **raw** body with `PAYMENT_WEBHOOK_SECRET` in constant time before parsing. A bad signature gets **401**. | API, A§6.5, CLAUDE.md | **Done** (tests) |
+| PY-05 | A webhook marks a payment `succeeded` only when the amount, currency and provider reference match the stored payment. Duplicates return **204** and change nothing. | API, A§6.5, A§10 | **Done** (tests). Money for a booking that is no longer held is recorded as `succeeded`; the booking stays as it is, and the visitor and every superadmin get an email about the refund |
+| PY-06 | Webhook handling is idempotent on the provider's event id, and the booking moves to `pending_confirmation` in the same transaction. | A§6.5, CLAUDE.md | **Done** (tests) |
+| PY-07 | Payment statuses are `initiated`, `pending`, `succeeded`, `failed`, `cancelled` and `refunded`. Admin payment endpoints are read only. | A§7 Payment, API | Partial: the statuses are done (database constraint, tests); the admin endpoints are to do |
+| PY-08 | No card data reaches the backend. Logs never contain full provider payloads. | A§7 Payment, CLAUDE.md | **Done** (tests): messages are never logged or stored, only their id, outcome and result |
 | PY-09 | The mock provider is refused in production. | A§1 non-goals, CLAUDE.md | **Done** (`configuration_problems`, test) |
-| PY-10 | A real provider is chosen only by you (Q1 is still open). The adapter is provider-neutral. | A§14 Q1 | To do |
+| PY-10 | A real provider is chosen only by you (Q1 is still open). The adapter is provider-neutral. | A§14 Q1 | To do: the port for it is there (`PaymentProvider`), and production refuses to start without a real adapter |
 
 ## 11. Audit log
 
