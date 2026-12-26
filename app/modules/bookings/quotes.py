@@ -31,6 +31,9 @@ class QuoteService:
         await self.limiter.hit(QUOTES, str(visitor_id))
         package = await self.seats.bookable(body.package_id)
         await self.holds.release(body.departure_id)
+        # Saved also if the quote is refused. And adding the quote touches the visitor, whom
+        # others lock before a date: the date must be free again by then.
+        await self.session.commit()
         await self.seats.check(package, body.departure_id, body.people, lock=False)
         now = self.clock.now()
         quote = Quote(

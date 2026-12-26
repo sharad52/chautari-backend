@@ -15,12 +15,13 @@ async def visitor_leaves(session: AsyncSession, clock: Clock, visitor_id: UUID) 
     booking can appear. Paid bookings stay as they are: the trip goes on, and the accounts
     need them. The others end and lose every personal detail."""
     repo, holds = BookingRepository(session), HoldService(session, clock)
-    await holds.release_of(visitor_id)
-    for found in await repo.unpaid_of(visitor_id):
-        date = await holds.seats.lock(found.departure_id)
-        booking = await repo.booking(found.id, lock=True)
-        actor = Actor("visitor", visitor_id, "Visitor")
-        await holds.statuses.change(date, booking, "cancelled", actor)
+    # Date by date in one order, like everyone who locks more than one.
+    for departure_id in await repo.held_dates_of(visitor_id):
+        await holds.release(departure_id)
+        date = await holds.seats.lock(departure_id)
+        for booking in await repo.lock_unpaid(visitor_id, departure_id):
+            actor = Actor("visitor", visitor_id, "Visitor")
+            await holds.statuses.change(date, booking, "cancelled", actor)
     await session.flush()
     await repo.forget_never_paid(visitor_id, clock.now())
     await repo.delete_keys(visitor_id=visitor_id)

@@ -60,7 +60,10 @@ class BookingService:
             result_id=booking_id,
         )
         if first is not None:
-            return await self._show(await self.repo.booking(first))
+            await self.holds.release_of(visitor_id)
+            shown = await self._show(await self.repo.booking(first))
+            await self.session.commit()
+            return shown
         quote = await self._valid_quote(visitor_id, body.quote_id)
         await self._check_unpaid(visitor_id)
         booking = await self._book(booking_id, quote, body)

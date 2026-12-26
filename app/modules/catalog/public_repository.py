@@ -231,10 +231,11 @@ class PublicCatalogRepository:
         region_id: UUID | None,
         words: Sequence[str],
         today: date,
+        ended: Collection[UUID],
     ) -> tuple[list[Package], int]:
         soonest = (
             select(Departure.package_id, func.min(Departure.start_date).label("day"))
-            .where(*_bookable(today))
+            .where(*_bookable(today, ended))
             .group_by(Departure.package_id)
             .subquery()
         )
@@ -286,12 +287,12 @@ class PublicCatalogRepository:
         return list(rows)
 
     async def next_departures(
-        self, package_ids: Collection[UUID], today: date
+        self, package_ids: Collection[UUID], today: date, ended: Collection[UUID]
     ) -> dict[UUID, Departure]:
         """The first date of each package that can still be booked."""
         rows = await self.session.scalars(
             select(Departure)
-            .where(Departure.package_id.in_(package_ids), *_bookable(today))
+            .where(Departure.package_id.in_(package_ids), *_bookable(today, ended))
             .ext(distinct_on(Departure.package_id))
             .order_by(Departure.package_id, Departure.start_date)
         )
@@ -306,5 +307,7 @@ class PublicCatalogRepository:
         return list(rows)
 
 
-def _bookable(today: date) -> tuple[ColumnElement[bool], ...]:
-    return Departure.status == "open", Departure.start_date >= today, _SEATS_LEFT > 0
+def _bookable(today: date, ended: Collection[UUID]) -> tuple[ColumnElement[bool], ...]:
+    """`ended`: dates with seats whose hold has ended without being released yet."""
+    free = or_(_SEATS_LEFT > 0, Departure.id.in_(ended))
+    return Departure.status == "open", Departure.start_date >= today, free

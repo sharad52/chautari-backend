@@ -128,3 +128,8 @@ class HoldService:
 
     async def dates_to_release(self) -> Sequence[UUID]:
         return await self.repo.departures_with_ended_holds(self.clock.now())
+
+    async def ended_seats(self) -> dict[UUID, int]:
+        """Seats by date that are free again, although nothing has written that down yet.
+        For readers that must not change anything. Nearly always empty."""
+        return await self.repo.ended_seats(self.clock.now())

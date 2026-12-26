@@ -253,6 +253,14 @@ class BookingRepository:
             query = query.where(Booking.departure_id == departure_id)
         return (await self.session.scalars(query.order_by(Booking.departure_id))).all()
 
+    async def ended_seats(self, now: datetime) -> dict[UUID, int]:
+        query = (
+            select(Booking.departure_id, func.sum(Booking.people))
+            .where(*_ended(now))
+            .group_by(Booking.departure_id)
+        )
+        return {row[0]: row[1] for row in await self.session.execute(query)}
+
     async def lock_ended_holds(self, departure_id: UUID, now: datetime) -> Sequence[Booking]:
         """The departure is locked already."""
         query = (
@@ -266,11 +274,26 @@ class BookingRepository:
 
     # ---- a visitor who leaves
 
-    async def unpaid_of(self, visitor_id: UUID) -> Sequence[Booking]:
-        query = select(Booking).where(
-            Booking.visitor_id == visitor_id, Booking.status == HELD_STATUS
+    async def held_dates_of(self, visitor_id: UUID) -> Sequence[UUID]:
+        query = (
+            select(Booking.departure_id)
+            .where(Booking.visitor_id == visitor_id, Booking.status == HELD_STATUS)
+            .distinct()
+            .order_by(Booking.departure_id)
         )
-        return (await self.session.scalars(query.order_by(Booking.departure_id, Booking.id))).all()
+        return (await self.session.scalars(query)).all()
+
+    async def lock_unpaid(self, visitor_id: UUID, departure_id: UUID) -> Sequence[Booking]:
+        """The departure is locked already, so these are the ones still unpaid now."""
+        query = (
+            select(Booking)
+            .where(Booking.visitor_id == visitor_id, Booking.departure_id == departure_id)
+            .where(Booking.status == HELD_STATUS)
+            .order_by(Booking.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return (await self.session.scalars(query)).all()
 
     async def forget_never_paid(self, visitor_id: UUID, now: datetime) -> None:
         """Take the person out of the bookings that never got any money."""

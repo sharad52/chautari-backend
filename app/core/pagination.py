@@ -13,6 +13,9 @@ from app.core.schemas import RequestModel, ResponseModel, plain_line
 SearchText = Annotated[str, Field(min_length=1, max_length=100), plain_line(1)]
 
 
+_LARGEST_OFFSET = 2**31 - 1
+
+
 class PageParams(RequestModel):
     """Unknown names are refused: a misspelt filter must not show the whole list."""
 
@@ -21,7 +24,8 @@ class PageParams(RequestModel):
 
     @property
     def offset(self) -> int:
-        return (self.page - 1) * self.page_size
+        """A page further away than the database can count to is as empty as any other."""
+        return min((self.page - 1) * self.page_size, _LARGEST_OFFSET)
 
     def meta(self, total: int) -> dict[str, Any]:
         """The fields of `PageMetaOut`."""

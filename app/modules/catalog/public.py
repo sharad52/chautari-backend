@@ -1,7 +1,7 @@
 """The catalogue as visitors see it. Only reads."""
 
 import re
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from typing import Any, Literal
 from uuid import UUID
 
@@ -12,6 +12,7 @@ from app.core.errors import NotFoundError
 from app.core.schemas import ResponseModel
 from app.core.services import Services
 from app.core.text import fold
+from app.modules.bookings.holds import HoldService
 from app.modules.catalog.models import Departure, Destination, Guide, Package
 from app.modules.catalog.public_repository import Entity, PublicCatalogRepository
 from app.modules.catalog.repository import CatalogRepository
@@ -47,13 +48,16 @@ def _shown[Out: ResponseModel](out: type[Out], item: Any, **worked_out: Any) -> 
     return out.model_validate(fields | worked_out)
 
 
-def _departure(item: Departure) -> PublicDepartureOut:
+def _departure(item: Departure, ended: Mapping[UUID, int]) -> PublicDepartureOut:
+    """`ended`: seats by date whose hold has ended without being released yet."""
+    unbooked = item.seats_total - item.seats_booked
+    left = min(item.seats_left + ended.get(item.id, 0), unbooked)
     status: Literal["open", "sold_out", "cancelled"]
     if item.status == "cancelled":
         status = "cancelled"
     else:
-        status = "open" if item.status == "open" and item.seats_left > 0 else "sold_out"
-    return _shown(PublicDepartureOut, item, status=status)
+        status = "open" if item.status == "open" and left > 0 else "sold_out"
+    return _shown(PublicDepartureOut, item, status=status, seats_left=left)
 
 
 class PublicCatalog:
@@ -63,6 +67,7 @@ class PublicCatalog:
         self.media = MediaUses(session, services.storage)
         self.site = SiteService(session, services)
         self.clock = services.clock
+        self.holds = HoldService(session, services.clock)
 
     # ---- projections: a fixed number of queries for any number of items
 
@@ -124,13 +129,14 @@ class PublicCatalog:
             return []
         parts = await self._package_parts(items)
         today = nepal_date(self.clock.now())
-        dates = await self.repo.next_departures([item.id for item in items], today)
+        ended = await self.holds.ended_seats()
+        dates = await self.repo.next_departures([item.id for item in items], today, ended)
         return [
             _shown(
                 PublicPackageSummaryOut,
                 item,
                 **parts[item.id],
-                next_departure=_departure(dates[item.id]) if item.id in dates else None,
+                next_departure=_departure(dates[item.id], ended) if item.id in dates else None,
             )
             for item in items
         ]
@@ -183,7 +189,9 @@ class PublicCatalog:
         region = await self._region_id(query.region)
         today = nepal_date(self.clock.now())
         words = fold(query.q or "").split()
-        items, total = await self.repo.packages(query, region, words, today)
+        items, total = await self.repo.packages(
+            query, region, words, today, await self.holds.ended_seats()
+        )
         return await self._summaries(items), total
 
     async def package(self, slug: str) -> PublicPackageDetailOut:
@@ -192,6 +200,7 @@ class PublicCatalog:
         if place is None:  # taken back a moment ago
             raise NotFoundError
         dates = await self.repo.departures(item.id, nepal_date(self.clock.now()))
+        ended = await self.holds.ended_seats()
         (destination,) = await self._destinations([place])
         return _shown(
             PublicPackageDetailOut,
@@ -199,7 +208,7 @@ class PublicCatalog:
             **(await self._package_parts([item]))[item.id],
             destination=destination,
             region=await self._region(place.region_id),
-            departures=[_departure(date) for date in dates],
+            departures=[_departure(date, ended) for date in dates],
         )
 
     async def guides(self, query: PublicGuideQuery) -> tuple[list[PublicGuideOut], int]:
