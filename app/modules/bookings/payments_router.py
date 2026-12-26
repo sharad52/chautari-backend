@@ -62,19 +62,7 @@ ReturnParams = Annotated[
 ]
 
 
-@router.post("/{id}/return", dependencies=[declare(Access.PUBLIC)])
-async def record_payment_return(
-    id: str,  # noqa: A002  # the name in the contract
-    body: ReturnParams,
-    request: Request,
-    meta: RequestMetaDep,
-    service: Annotated[ReturnService, Depends(return_service)],
-) -> PaymentStatusOut:
-    shown = await service.record(id, body, meta.limit_ip)
-    await kick_relay(request.app.state.queue)
-    return shown
-
-
+# Before /{id}/return, which would also match webhooks/return: a path without a service token.
 @router.post(
     "/webhooks/{provider}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -102,3 +90,16 @@ async def payment_webhook(provider: str, request: Request, session: SessionDep) 
     await SettleService(session, request.app.state.services.clock, ours.name).settle(event)
     await kick_relay(request.app.state.queue)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{id}/return", dependencies=[declare(Access.PUBLIC)])
+async def record_payment_return(
+    id: str,  # noqa: A002  # the name in the contract
+    body: ReturnParams,
+    request: Request,
+    meta: RequestMetaDep,
+    service: Annotated[ReturnService, Depends(return_service)],
+) -> PaymentStatusOut:
+    shown = await service.record(id, body, meta.limit_ip)
+    await kick_relay(request.app.state.queue)
+    return shown

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, case, delete, exists, func, select, update
+from sqlalchemy import ColumnElement, and_, case, delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -237,6 +237,36 @@ class BookingRepository:
         )
         return (await self.session.scalars(query)).all()
 
+    async def payments_to_ask_about(
+        self, now: datetime, *, started_after: datetime, limit: int
+    ) -> Sequence[Payment]:
+        """Without a final word from the provider. Each is due again when as much time has
+        passed since the last question as had passed before it."""
+        ours = and_(Payment.status == "cancelled", Payment.failure_code.is_not(None))
+        over = and_(Payment.status == "initiated", Payment.expires_at <= now)
+        query = (
+            select(Payment)
+            .where(Payment.provider_reference.is_not(None), Payment.created_at > started_after)
+            .where(or_(Payment.status == "pending", ours, over))
+            .where(
+                or_(
+                    Payment.asked_at.is_(None),
+                    Payment.asked_at + (Payment.asked_at - Payment.created_at) <= now,
+                )
+            )
+            .order_by(Payment.asked_at.nulls_first(), Payment.id)
+            .limit(limit)
+        )
+        return (await self.session.scalars(query)).all()
+
+    async def mark_asked(self, payment_id: UUID, now: datetime) -> None:
+        await self.session.execute(
+            update(Payment)
+            .where(Payment.id == payment_id)
+            .values(asked_at=now)
+            .execution_options(synchronize_session=False)
+        )
+
     # ---- holds that have ended
 
     async def departures_with_ended_holds(
@@ -297,15 +327,19 @@ class BookingRepository:
 
     async def forget_never_paid(self, visitor_id: UUID, now: datetime) -> None:
         """Take the person out of the bookings that never got any money."""
+        paid = exists().where(
+            Payment.booking_id == Booking.id, Payment.status.in_(("succeeded", "refunded"))
+        )
+        never_paid = (Booking.visitor_id == visitor_id, Booking.paid_amount == 0, ~paid)
+        await self.session.execute(
+            update(Payment)
+            .where(Payment.booking_id.in_(select(Booking.id).where(*never_paid)))
+            .values(return_params=None)
+            .execution_options(synchronize_session=False)
+        )
         await self.session.execute(
             update(Booking)
-            .where(Booking.visitor_id == visitor_id, Booking.paid_amount == 0)
-            .where(
-                ~exists().where(
-                    Payment.booking_id == Booking.id,
-                    Payment.status.in_(("succeeded", "refunded")),
-                )
-            )
+            .where(*never_paid)
             .values(
                 lead_name="Deleted visitor",
                 lead_email="deleted@deleted.invalid",

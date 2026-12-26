@@ -1,44 +1,24 @@
 """What the review of bookings found."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Callable
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncConnection
 
 from tests.integration.booking_world import (
     LEAD,
     Traveller,
     Trip,
+    blocked,
+    holding,
     make_trip,
     rows,
     seats,
     set_date,
 )
 from tests.integration.content_world import World
-
-
-async def blocked(world: World, wanted: int) -> None:
-    """Wait until this many requests are waiting for a lock in our tables."""
-    query = (
-        "SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database()"
-        " AND wait_event_type = 'Lock' AND application_name = current_setting('application_name')"
-    )
-    async with asyncio.timeout(10):
-        while (await rows(world, query))[0]["n"] < wanted:  # noqa: ASYNC110
-            await asyncio.sleep(0.02)
-
-
-@asynccontextmanager
-async def holding(world: World, table: str, row_id: str) -> AsyncIterator[AsyncConnection]:
-    """Someone else is changing this row; it is saved when the block ends."""
-    async with world.api.db.engine.begin() as conn:
-        query = f"SELECT 1 FROM {table} WHERE id = :id FOR UPDATE"  # noqa: S608
-        await conn.execute(text(query), {"id": row_id})
-        yield conn
 
 
 async def leave(traveller: Traveller) -> int:

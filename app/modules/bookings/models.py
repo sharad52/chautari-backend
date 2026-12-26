@@ -145,6 +145,13 @@ class Booking(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
 
 
+# The provider has not said how these ended. Only we have a reason to call one cancelled.
+_UNSETTLED = (
+    "provider_reference IS NOT NULL AND (status IN ('initiated', 'pending')"
+    " OR (status = 'cancelled' AND failure_code IS NOT NULL))"
+)
+
+
 class Payment(Base):
     """One checkout at the provider. No card data, and nothing the provider sent."""
 
@@ -162,6 +169,7 @@ class Payment(Base):
             name="paid_is_verified",
         ),
         Index("ix_payments_booking_id_created_at", "booking_id", "created_at"),
+        Index("ix_payments_unsettled", "created_at", postgresql_where=text(_UNSETTLED)),
         # A booking has at most one payment that may still succeed.
         Index(
             "uq_payments_one_open",
@@ -184,8 +192,16 @@ class Payment(Base):
     return_params: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     expires_at: Mapped[datetime] = _when()
     verified_at: Mapped[datetime | None] = _when(nullable=True)
+    asked_at: Mapped[datetime | None] = _when(nullable=True)
     created_at: Mapped[datetime] = _when()
     updated_at: Mapped[datetime] = _when()
+
+    @property
+    def is_unsettled(self) -> bool:
+        ours = self.status == "cancelled" and self.failure_code is not None
+        return self.provider_reference is not None and (
+            self.status in {"initiated", "pending"} or ours
+        )
 
     def shown(self, now: datetime) -> tuple[str, str | None]:
         """Status and failure code. A checkout nobody finished in time has ended, also

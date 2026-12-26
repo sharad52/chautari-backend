@@ -95,6 +95,9 @@ class PaymentService:
             payment = await self.repo.payment(first)
             if payment.shown(now)[0] != "initiated":
                 raise ConflictError
+            date = await self.seats.lock(found.departure_id)
+            if date.status == "cancelled":
+                raise ConflictError(code=ErrorCode.DEPARTURE_CANCELLED)
         else:
             payment = await self._new_payment(payment_id, found)
         await self.session.commit()

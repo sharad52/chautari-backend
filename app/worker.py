@@ -21,8 +21,10 @@ from app.core.storage import Storage
 from app.modules.admins import emails as admin_emails  # noqa: F401  # registers handlers
 from app.modules.audit.jobs import CLEAN_AUDIT_LOG_TIMEOUT_S, clean_audit_log
 from app.modules.bookings.jobs import (
+    ASK_TIMEOUT_S,
     CLEAN_TIMEOUT_S,
     EXPIRE_TIMEOUT_S,
+    ask_about_payments,
     clean_booking_records,
     expire_bookings,
 )
@@ -55,6 +57,7 @@ JOBS: list[Any] = [
     ping,
     relay_outbox,
     clean_audit_log,
+    ask_about_payments,
     expire_bookings,
     clean_booking_records,
 ]
@@ -64,6 +67,7 @@ CRON_JOBS: list[CronJob[Context]] = [
     # 20:15 UTC is 02:00 in Nepal.
     CronJob(clean_audit_log, cron="15 20 * * *", timeout=CLEAN_AUDIT_LOG_TIMEOUT_S),
     CronJob(expire_bookings, cron="* * * * *", timeout=EXPIRE_TIMEOUT_S),
+    CronJob(ask_about_payments, cron="* * * * *", timeout=ASK_TIMEOUT_S),
     CronJob(clean_booking_records, cron="30 20 * * *", timeout=CLEAN_TIMEOUT_S),
 ]
 

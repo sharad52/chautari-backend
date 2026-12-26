@@ -5,6 +5,7 @@ booking, payment, like everywhere. No transaction is open while we ask the provi
 """
 
 import asyncio
+from hashlib import sha256
 from typing import Literal
 from uuid import UUID
 
@@ -50,12 +51,20 @@ class SettleService:
             self.provider, event.id, event.outcome, self.clock.now()
         )
         if event_id is not None:
+            # The way from the log to the stored message: nobody else hears about these.
+            about = {
+                "provider": self.provider,
+                "outcome": event.outcome,
+                "event_row": str(event_id),
+            }
             payment = await self.repo.find_payment(event.payment_id)
             if payment is None:
-                logger.error("payment_unknown", provider=self.provider)
+                logger.error("payment_unknown", **about)
                 result: Result = "unknown_payment"
             else:
                 result = await self._apply(event, payment)
+                if result == "mismatch":
+                    logger.error("payment_mismatch", payment_id=str(payment.id), **about)
             await self.repo.finish_event(event_id, payment.id if payment else None, result)
         await self.session.commit()
 
@@ -65,7 +74,6 @@ class SettleService:
         booking = await self.repo.booking(booking.id, lock=True)
         payment = await self.repo.payment(found.id, lock=True)
         if not await self._matches(event, payment):
-            logger.error("payment_mismatch", provider=self.provider, payment_id=str(payment.id))
             return "mismatch"
         payment.provider_reference = event.reference
         if event.outcome == "paid":
@@ -125,9 +133,9 @@ class LookupService:
         self.settling = SettleService(session, clock, provider.name)
 
     async def ask(self, payment: Payment) -> bool:
-        """Ask the provider about an open payment and apply the answer. No transaction may
+        """Ask the provider how a payment ended and apply the answer. No transaction may
         be open. False if the provider did not answer."""
-        if payment.status not in OPEN or payment.provider_reference is None:
+        if payment.provider_reference is None or not payment.is_unsettled:
             return True
         try:
             async with asyncio.timeout(LOOKUP_TIMEOUT_S):
@@ -142,7 +150,9 @@ class LookupService:
         if event.payment_id != payment.id:
             logger.error("payment_lookup_mismatch", payment_id=str(payment.id))
             return True
-        await self.settling.settle(event)
+        # Not every provider numbers its answers, and then its id says nothing about news.
+        news = sha256(f"{event.reference} {event.outcome}".encode()).hexdigest()
+        await self.settling.settle(event.model_copy(update={"id": f"lookup-{news}"}))
         return True
 
 

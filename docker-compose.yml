@@ -104,7 +104,15 @@ services:
     build: .
     image: chautari-backend:local
     <<: *hardening
-    env_file: .env
+    # Only what the page needs. The two addresses must be there, and lead nowhere.
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      APP_PORT: ${APP_PORT:-8001}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET in .env}
+      MOCK_CHECKOUT_URL: ${MOCK_CHECKOUT_URL:-https://checkout.localhost}
+      DATABASE_URL: postgresql+asyncpg://unused:unused@localhost:1/unused
+      REDIS_URL: redis://localhost:1/0
     network_mode: host
     command: ["dev:checkout"]
     read_only: true

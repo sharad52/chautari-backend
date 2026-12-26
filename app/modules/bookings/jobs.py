@@ -1,5 +1,6 @@
 """Jobs for bookings. Run twice, by two workers, or stopped halfway, they do no harm."""
 
+import asyncio
 from datetime import timedelta
 from typing import Any, cast
 from uuid import UUID
@@ -16,6 +17,10 @@ from app.modules.bookings.repository import BookingRepository
 from app.modules.bookings.settle import LookupService
 
 EXPIRE_TIMEOUT_S = 50
+ASKING_S = 20  # of those: after that the seats go back without an answer
+ASK_TIMEOUT_S = 55
+ASKED_AT_ONCE = 8
+ASKED_FOR = timedelta(days=2)
 CLEAN_TIMEOUT_S = 300
 UNUSED_QUOTES_KEPT = timedelta(days=1)
 
@@ -48,13 +53,17 @@ async def expire_bookings(ctx: Context, /) -> int:
     db, deps = _parts(ctx)
     provider: PaymentProvider = cast("dict[str, Any]", ctx)["payment_provider"]
     answers = True
+    stop_asking = asyncio.get_running_loop().time() + ASKING_S
     async with db.sessionmaker() as session:
         dates = await HoldService(session, deps.clock).dates_to_release()
     expired = 0
     for departure_id in dates:
         if answers:  # a provider that is down is asked once, not for every date
             try:
-                answers = await _ask_first(db, deps, provider, departure_id)
+                async with asyncio.timeout_at(stop_asking):
+                    answers = await _ask_first(db, deps, provider, departure_id)
+            except TimeoutError:  # `ask_about_payments` asks again
+                answers = False
             except Exception:
                 logger.exception("payment_lookup_not_applied", departure_id=str(departure_id))
         try:
@@ -77,3 +86,26 @@ async def clean_booking_records(ctx: Context, /) -> None:
         await repo.delete_keys(before=now - KEY_LIFETIME)
         await repo.delete_unused_quotes(expired_before=now - UNUSED_QUOTES_KEPT)
         await session.commit()
+
+
+async def ask_about_payments(ctx: Context, /) -> None:
+    """SAQ job, every minute: a payment can succeed without a word from the provider, also
+    after we gave the seats away. Then the money is recorded and someone sends it back."""
+    db, deps = _parts(ctx)
+    provider: PaymentProvider = cast("dict[str, Any]", ctx)["payment_provider"]
+    now = deps.clock.now()
+    async with db.sessionmaker() as session:
+        found = await BookingRepository(session).payments_to_ask_about(
+            now, started_after=now - ASKED_FOR, limit=ASKED_AT_ONCE
+        )
+    for payment in found:
+        async with db.sessionmaker() as session:
+            # First: one that always fails must not keep the others waiting.
+            await BookingRepository(session).mark_asked(payment.id, now)
+            await session.commit()
+        try:
+            async with db.sessionmaker() as session:
+                if not await LookupService(session, deps.clock, provider).ask(payment):
+                    return  # it is down: the next run goes on with the others
+        except Exception:
+            logger.exception("payment_lookup_not_applied", payment_id=str(payment.id))
