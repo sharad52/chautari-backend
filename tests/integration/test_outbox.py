@@ -1,8 +1,10 @@
 """The outbox against real PostgreSQL and Redis (DS-06, VA-05)."""
 
 import asyncio
+import itertools
 from collections.abc import Iterator
 from datetime import timedelta
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -185,9 +187,12 @@ async def test_hanging_message_counts_as_an_attempt_and_lets_others_through(
 async def test_relay_stops_taking_messages_when_its_time_is_up(
     db: Database, outbox_deps: OutboxDeps, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(outbox, "RELAY_BUDGET_S", 0.3)
+    # Every look at the clock is one second later: a busy machine changes nothing.
+    ticks = itertools.count()
+    monkeypatch.setattr(outbox, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    monkeypatch.setattr(outbox, "RELAY_BUDGET_S", 2.5)
     for n in range(5):
-        await _add(db, "test.slow", {"n": str(n)})
+        await _add(db, "test.record", {"n": str(n)})
     assert await drain_outbox(db, outbox_deps) == 2
     assert await drain_outbox(db, outbox_deps) == 2
     assert await drain_outbox(db, outbox_deps) == 1
