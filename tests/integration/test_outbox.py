@@ -2,14 +2,17 @@
 
 import asyncio
 from collections.abc import Iterator
+from datetime import timedelta
 from uuid import UUID
 
 import pytest
 from saq import Queue
 from sqlalchemy import select
 
+from app.core import outbox
 from app.core.config import Settings
 from app.core.db import Database
+from app.core.logging import configure_logging
 from app.core.mail import EmailMessage
 from app.core.outbox import (
     HANDLERS,
@@ -24,8 +27,8 @@ from app.core.outbox import (
     process_message,
     register_handler,
 )
-from app.worker import QUEUE_NAME
-from tests.helpers import UNREACHABLE_REDIS_URL, RecordingMailer
+from app.worker import CRON_JOBS, QUEUE_NAME
+from tests.helpers import UNREACHABLE_REDIS_URL, FakeClock, RecordingMailer
 
 calls: list[dict[str, str]] = []
 
@@ -111,11 +114,89 @@ async def test_payload_is_cleared_once_handled_and_kept_after_a_failure(
     assert (await _message(db, failed)).payload == {"email": "bina@example.com"}
 
 
-async def test_message_given_up_after_max_attempts(db: Database, outbox_deps: OutboxDeps) -> None:
+async def test_message_given_up_after_max_attempts(
+    db: Database, outbox_deps: OutboxDeps, capsys: pytest.CaptureFixture[str]
+) -> None:
+    configure_logging()  # writes into the capture
+    clock = FakeClock()
+    outbox_deps.clock = clock
     message_id = await _add(db, "test.fail", {})
     for _ in range(MAX_ATTEMPTS + 2):
         await drain_outbox(db, outbox_deps)
+        clock.advance(days=1)
     assert (await _message(db, message_id)).attempts == MAX_ATTEMPTS
+    assert capsys.readouterr().out.count("outbox_message_given_up") == 1
+
+
+async def test_failed_message_waits_longer_after_each_attempt(
+    db: Database, outbox_deps: OutboxDeps
+) -> None:
+    """A short outage must not use up the attempts, however often the relay runs."""
+    clock = FakeClock()
+    outbox_deps.clock = clock
+    message_id = await _add(db, "test.fail", {})
+    for _ in range(20):
+        await drain_outbox(db, outbox_deps)
+    assert (await _message(db, message_id)).attempts == 1
+    clock.advance(seconds=60)
+    await drain_outbox(db, outbox_deps)
+    clock.advance(seconds=60)
+    await drain_outbox(db, outbox_deps)
+    message = await _message(db, message_id)
+    assert message.attempts == 2
+    assert message.next_attempt_at == clock.now() + timedelta(seconds=60)
+
+
+async def test_message_is_delivered_after_a_two_hour_outage(
+    db: Database, outbox_deps: OutboxDeps
+) -> None:
+    clock = FakeClock()
+    outbox_deps.clock = clock
+    message_id = await _add(db, "test.fail", {})
+    for _ in range(120):
+        await drain_outbox(db, outbox_deps)
+        clock.advance(minutes=1)
+
+    async def works(_ctx: OutboxContext, payload: dict[str, str]) -> None:
+        calls.append(payload)
+
+    register_handler("test.fail", works)
+    clock.advance(hours=3)
+    assert await drain_outbox(db, outbox_deps) == 1
+    assert (await _message(db, message_id)).processed_at is not None
+
+
+async def test_hanging_message_counts_as_an_attempt_and_lets_others_through(
+    db: Database, outbox_deps: OutboxDeps, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def hang(_ctx: OutboxContext, _payload: dict[str, str]) -> None:
+        await asyncio.sleep(30)
+
+    register_handler("test.hang", hang)
+    monkeypatch.setattr(outbox, "MESSAGE_TIMEOUT_S", 0.2)
+    stuck = await _add(db, "test.hang", {})
+    await _add(db, "test.record", {"n": "1"})
+    assert await drain_outbox(db, outbox_deps) == 1
+    assert calls == [{"n": "1"}]
+    message = await _message(db, stuck)
+    assert (message.attempts, message.last_error) == (1, "TimeoutError")
+
+
+async def test_relay_stops_taking_messages_when_its_time_is_up(
+    db: Database, outbox_deps: OutboxDeps, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(outbox, "RELAY_BUDGET_S", 0.3)
+    for n in range(5):
+        await _add(db, "test.slow", {"n": str(n)})
+    assert await drain_outbox(db, outbox_deps) == 2
+    assert await drain_outbox(db, outbox_deps) == 2
+    assert await drain_outbox(db, outbox_deps) == 1
+
+
+def test_relay_job_outlives_its_slowest_run() -> None:
+    longest = outbox.RELAY_BUDGET_S + outbox.MESSAGE_TIMEOUT_S
+    assert longest < outbox.RELAY_JOB_TIMEOUT_S
+    assert [job.timeout for job in CRON_JOBS] == [outbox.RELAY_JOB_TIMEOUT_S]
 
 
 async def test_unknown_kind_is_a_failure_not_a_crash(db: Database, outbox_deps: OutboxDeps) -> None:
@@ -152,12 +233,14 @@ async def test_messages_processed_in_order(db: Database, outbox_deps: OutboxDeps
     assert [c["n"] for c in calls] == ["0", "1", "2"]
 
 
+@pytest.mark.usefixtures("redis_client")  # an empty Redis
 async def test_kick_relay_enqueues_a_relay_job(migrated: Settings) -> None:
     queue = Queue.from_url(str(migrated.redis_url), name=QUEUE_NAME)
     try:
         before = await queue.count("queued")
         await kick_relay(queue)
         assert await queue.count("queued") == before + 1
+        assert [job.timeout async for job in queue.iter_jobs()] == [outbox.RELAY_JOB_TIMEOUT_S]
     finally:
         await queue.disconnect()
 

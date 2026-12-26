@@ -16,7 +16,7 @@ from app.core.config import get_settings
 from app.core.db import Database
 from app.core.logging import configure_logging
 from app.core.mail import SmtpMailer
-from app.core.outbox import OutboxDeps, relay_outbox
+from app.core.outbox import RELAY_JOB_TIMEOUT_S, OutboxDeps, relay_outbox
 from app.modules.visitors import emails  # noqa: F401  # registers the visitor email handlers
 
 QUEUE_NAME = "chautari"
@@ -42,7 +42,9 @@ async def ping(_ctx: Context) -> str:
 
 JOBS: list[Any] = [ping, relay_outbox]
 # The relay also runs every minute, so a message whose kick was lost still goes out.
-CRON_JOBS: list[CronJob[Context]] = [CronJob(relay_outbox, cron="* * * * *")]
+CRON_JOBS: list[CronJob[Context]] = [
+    CronJob(relay_outbox, cron="* * * * *", timeout=RELAY_JOB_TIMEOUT_S)
+]
 
 
 async def _startup(ctx: Context) -> None:

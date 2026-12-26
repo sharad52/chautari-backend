@@ -46,6 +46,7 @@ class Database:
             pool_size=settings.database_pool_size,
             max_overflow=settings.database_max_overflow,
             pool_pre_ping=True,
+            hide_parameters=True,  # errors are logged, and the values may be personal data
         )
         return cls(engine)
 

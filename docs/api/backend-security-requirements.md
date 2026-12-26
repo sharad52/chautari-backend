@@ -93,7 +93,7 @@ injected clock (SS-03).
 | VA-08 | `POST /auth/verify-email` signs the visitor in (returns a `VisitorSession`). | API | **Done** (test) |
 | VA-09 | `DELETE /auth/me` requires the current password. It anonymises the visitor, revokes all their sessions and keeps their bookings for accounting. | API, A§14 Q10 | **Done** (test) |
 | VA-10 | `PATCH /auth/me` cannot change email, status, verification dates or terms fields. Unknown fields get 422. | API `VisitorProfileUpdate`, CLAUDE.md | **Done** (test) |
-| VA-11 | Visitors get a login email from a new device (new user agent family or IP prefix). | A§10, A§14 Q5 | **Done** (test) |
+| VA-11 | Visitors get a login email from a new device (new user agent family or IP prefix). | A§10, A§14 Q5 | Partial: done (test), but it compares the full browser string, so a browser update can also send the email |
 | VA-12 | `termsAcceptedAt` and `termsVersion` are set by the server at signup from `acceptTerms: true` and the submitted version. | API `SignupRequest`, A§7 | **Done** (test) |
 
 ## 4. Superadmin access
@@ -121,10 +121,10 @@ not in the sources; they were decided in §15 D1.
 
 | ID | Requirement | Source | Status |
 |---|---|---|---|
-| RL-01 | Limits apply per account and per client IP, and per network (/24, /48) for login and signup. | A§10 | Partial: visitor limits done (tests), but signup has no per-network limit, because D1 sets no number for it; admin is to do |
+| RL-01 | Limits apply per account and per client IP, and per network (/24, /48) for login and signup. | A§10 | Partial: visitor limits done (tests), per IPv4 address or IPv6 /64, and 100 per network per hour for signup, resend and forgot-password as for login (D1 sets no number for those); admin is to do |
 | RL-02 | Progressive delays key on account **and** IP together, so an attacker elsewhere cannot lock the owner out. There is no hard account lockout. | A§10 | Partial: visitor side done (tests); admin side is to do (admin login) |
 | RL-03 | A **429** carries `Retry-After` (whole seconds, at least 1) and `retryAfter` in the body with the same value. | API `RateLimited`, `Problem` | **Done** (`RateLimitedError`, test) |
-| RL-04 | Counters are atomic (one Redis script or transaction per check), so parallel requests cannot pass the limit. | Your visitor auth request | **Done** (test) |
+| RL-04 | Counters are atomic (one Redis script or transaction per check), so parallel requests cannot pass the limit. | Your visitor auth request | **Done** (parallel tests) |
 | RL-05 | When patterns look automated, the backend answers **401** with `captchaRequired: true` and from then on needs a valid `captchaToken`. The provider is chosen with the frontend; until then the backend never sets `captchaRequired` (§15 D4). | API `Problem.captchaRequired`, `LoginRequest.captchaToken`, A§10 | To do |
 | RL-06 | Endpoints with a 429 in the contract: all of `/auth/*` except `logout`, `logout-all` and `GET`/`PATCH /auth/me`; all of `/admin/auth/*` up to `password`; `POST /bookings/quote`, `POST /bookings`, `POST /payments`, `POST /payments/{id}/return`; `POST /admin/media`. | API | Partial: `/auth/*` done; the rest is to do with its module |
 | RL-07 | Visitor limits fail open when Redis is down (log and alert); admin limits fail closed (SA-11). | Your architecture request, CLAUDE.md (Redis is not the source of truth) | Partial: visitor limits fail open (test); the fail-closed mode is built and tested, and admin login will use it |
@@ -143,7 +143,7 @@ not in the sources; they were decided in §15 D1.
 | AC-08 | Pagination is capped at `pageSize` 100; `q` is 1–100 characters; `sort` accepts only the values listed for that endpoint, otherwise **422**. | API parameters | To do |
 | AC-09 | Parameterised queries only, through SQLAlchemy. No SQL built from strings, including `sort` and `q`. | CLAUDE.md | To do (each repository) |
 | AC-10 | Path ids are UUIDs and booking numbers match `^HST-[A-HJ-NP-Z2-9]{6}$`; anything else gets 422 (or 404 for a well-formed id that does not exist). | API parameters | To do |
-| AC-11 | A JSON request body is limited in size; larger bodies get **413** `payload_too_large` (1 MB, enforced while reading the body, §15 D7). | API `payload_too_large` code | **Done** (test) |
+| AC-11 | A JSON request body is limited in size; larger bodies get **413** `payload_too_large` (1 MB, enforced while reading the body, §15 D7). | API `payload_too_large` code | Partial: oversized bodies are refused (test), but one sent in chunks to a real endpoint gets 400 instead of 413 |
 
 ## 7. Content integrity
 
@@ -232,7 +232,7 @@ not in the sources; they were decided in §15 D1.
 | EL-01 | Every error is `application/problem+json` with `type`, `title`, `status`, `code` and `requestId`, and `code` comes from the contract's fixed list. Unknown routes and wrong methods use it too. | API `Problem` | **Done** (contract test) |
 | EL-02 | A 500 says only "server" and a request id; no exception text, stack trace or SQL. | API `Problem` | **Done** (test) |
 | EL-03 | Accept an incoming `X-Request-ID` only if it matches `^[A-Za-z0-9._-]{1,128}$`, otherwise make a new one; echo it on every response and in `requestId`. | A§4 | **Done** (test) |
-| EL-04 | Logs never contain passwords, tokens, TOTP or recovery codes, authorization headers, the BFF key, emails, phone numbers, URLs with tokens or full payment payloads. Redaction covers keys and values, including tracebacks. | A§10, CLAUDE.md | Partial: values under sensitive key names, URL credentials and Bearer tokens are redacted, tracebacks included (tests). To do (visitor auth): add `bff` keys to the key pattern, and scrub email addresses inside free-text values |
+| EL-04 | Logs never contain passwords, tokens, TOTP or recovery codes, authorization headers, the BFF key, emails, phone numbers, URLs with tokens or full payment payloads. Redaction covers keys and values, including tracebacks. | A§10, CLAUDE.md | Partial: sensitive keys, URL credentials, Bearer tokens, emails and database row details are redacted, tracebacks included, and failing statements log no values (tests). Payment payloads are to do with payments |
 | EL-05 | Access logs record method, path, status, duration and request id, never the query string or headers. | A§10 | **Done** |
 | EL-06 | Startup refuses placeholder or missing secrets outside development, and lists which ones without printing their values. | CLAUDE.md | **Done** (tests) |
 

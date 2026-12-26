@@ -21,6 +21,7 @@ from app.core.security import TokenPrefix, hash_token, ip_prefix
 from app.core.services import Services
 from app.modules.visitors import emails
 from app.modules.visitors.limits import (
+    EMAIL_SEND_NETWORK,
     EMAIL_SEND_PER_EMAIL,
     EMAIL_SEND_PER_IP,
     LOGIN_FAILURES,
@@ -36,6 +37,10 @@ from app.modules.visitors.schemas import ProfileUpdateIn, SignupIn
 from app.modules.visitors.sessions import CurrentVisitor, IssuedTokens, SessionService, is_active
 
 BREACHED_MESSAGE = "This password has appeared in a data breach. Choose a different one."
+
+
+def _login_subject(email: str, meta: RequestMeta) -> str:
+    return f"{email}|{meta.limit_ip}"
 
 
 class VisitorAuthService:
@@ -60,7 +65,8 @@ class VisitorAuthService:
         await kick_relay(self.queue)
 
     async def _email_send_limits(self, endpoint: str, email: str, meta: RequestMeta) -> None:
-        await self.limiter.hit(EMAIL_SEND_PER_IP, f"{endpoint}|{meta.client_ip}")
+        await self.limiter.hit(EMAIL_SEND_PER_IP, f"{endpoint}|{meta.limit_ip}")
+        await self.limiter.hit(EMAIL_SEND_NETWORK, f"{endpoint}|{ip_prefix(meta.client_ip)}")
         await self.limiter.hit(EMAIL_SEND_PER_EMAIL, f"{endpoint}|{email}")
 
     async def _reject_breached(self, password: str, path: str = "password") -> None:
@@ -91,9 +97,8 @@ class VisitorAuthService:
     async def _confirm_password(self, visitor: Visitor, password: str) -> None:
         """The signed-in visitor types their password again, with a delay after mistakes."""
         subject = str(visitor.id)
-        await self.limiter.check_blocked(PASSWORD_CONFIRM_FAILURES, subject)
+        await self.limiter.reserve_attempt(PASSWORD_CONFIRM_FAILURES, subject)
         if not await self.services.hasher.verify(visitor.password_hash, password):
-            await self.limiter.record_failure(PASSWORD_CONFIRM_FAILURES, subject)
             raise UnauthorizedError(code=ErrorCode.INVALID_CREDENTIALS)
         await self.limiter.reset(PASSWORD_CONFIRM_FAILURES, subject)
 
@@ -143,7 +148,7 @@ class VisitorAuthService:
         await self._commit_and_kick()
 
     async def verify_email(self, token: str, meta: RequestMeta) -> tuple[Visitor, IssuedTokens]:
-        await self.limiter.hit(TOKEN_IP, f"verify|{meta.client_ip}")
+        await self.limiter.hit(TOKEN_IP, f"verify|{meta.limit_ip}")
         visitor = await self._use_action_token(token, TokenPrefix.VERIFY_EMAIL, "verify_email")
         now = self.services.clock.now()
         if visitor.email_verified_at is None:
@@ -164,10 +169,10 @@ class VisitorAuthService:
     ) -> tuple[Visitor, IssuedTokens]:
         """Every failure looks the same (VA-04): wrong password, unknown email,
         unverified, disabled or deleted all run Argon2 and answer invalid_credentials."""
-        failure_subject = f"{email}|{meta.client_ip}"
-        await self.limiter.check_blocked(LOGIN_FAILURES, failure_subject)
-        await self.limiter.hit(LOGIN_IP, meta.client_ip)
+        failure_subject = _login_subject(email, meta)
+        await self.limiter.hit(LOGIN_IP, meta.limit_ip)
         await self.limiter.hit(LOGIN_NETWORK, ip_prefix(meta.client_ip))
+        await self.limiter.reserve_attempt(LOGIN_FAILURES, failure_subject)
         visitor = await self.repo.by_email(email)
         matches = await self.services.hasher.verify(
             visitor.password_hash if visitor else None, password
@@ -179,7 +184,6 @@ class VisitorAuthService:
             or not is_active(visitor)
             or visitor.password_hash is None
         ):
-            await self.limiter.record_failure(LOGIN_FAILURES, failure_subject)
             raise UnauthorizedError(code=ErrorCode.INVALID_CREDENTIALS)
         await self.limiter.reset(LOGIN_FAILURES, failure_subject)
         new_hash = (
@@ -208,7 +212,7 @@ class VisitorAuthService:
         return visitor, tokens
 
     async def refresh(self, refresh_token: str, meta: RequestMeta) -> IssuedTokens:
-        await self.limiter.hit(REFRESH_IP, meta.client_ip)
+        await self.limiter.hit(REFRESH_IP, meta.limit_ip)
         tokens = await self.sessions.rotate(refresh_token)
         await self.session.commit()
         return tokens
@@ -235,7 +239,7 @@ class VisitorAuthService:
         await self._commit_and_kick()
 
     async def reset_password(self, token: str, password: str, meta: RequestMeta) -> None:
-        await self.limiter.hit(TOKEN_IP, f"reset|{meta.client_ip}")
+        await self.limiter.hit(TOKEN_IP, f"reset|{meta.limit_ip}")
         # Slow work first, so no row stays locked during it.
         await self._reject_breached(password)
         password_hash = await self.services.hasher.hash(password)
@@ -245,6 +249,8 @@ class VisitorAuthService:
         await self._set_password(visitor, password_hash)
         await self.sessions.revoke_all(visitor.id, "password_reset")
         await self._commit_and_kick()
+        # Wrong guesses are why people reset: let them in with the new password at once.
+        await self.limiter.reset(LOGIN_FAILURES, _login_subject(visitor.email, meta))
 
     async def change_password(
         self, current: CurrentVisitor, current_password: str, new_password: str

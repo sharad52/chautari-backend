@@ -21,6 +21,7 @@ from pydantic import SecretStr
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.errors import ErrorCode, make_problem, problem_response
+from app.core.security import client_network
 
 BFF_KEY_HEADER = b"x-bff-key"
 CLIENT_IP_HEADER = b"x-client-ip"
@@ -105,6 +106,11 @@ class RequestMeta:
 
     client_ip: str
     user_agent: str | None
+
+    @property
+    def limit_ip(self) -> str:
+        """The key for per-IP limits. An IPv6 customer has a whole /64 of addresses."""
+        return client_network(self.client_ip)
 
 
 def request_meta(request: Request) -> RequestMeta:

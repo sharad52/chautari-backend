@@ -30,6 +30,12 @@ def _active(visitor: Visitor | None) -> bool:
     return visitor is not None and visitor.status == "active" and visitor.deleted_at is None
 
 
+def _greeting(visitor: Visitor) -> str:
+    """No name until the address is verified: anyone can type any name with someone
+    else's address, and our email would carry their text."""
+    return "Namaste," if visitor.email_verified_at is None else f"Namaste {visitor.full_name},"
+
+
 async def _send_verification(ctx: OutboxContext, repo: VisitorRepository, visitor: Visitor) -> None:
     if not _active(visitor) or visitor.email_verified_at is not None:
         return
@@ -49,7 +55,7 @@ async def _send_verification(ctx: OutboxContext, repo: VisitorRepository, visito
             to=visitor.email,
             subject="Confirm your email address",
             text=(
-                f"Namaste {visitor.full_name},\n\n"
+                f"{_greeting(visitor)}\n\n"
                 "Confirm your email address to finish creating your Chautari account:\n\n"
                 f"{link}\n\n"
                 "The link works once and expires in 24 hours. "
@@ -83,7 +89,7 @@ async def account_exists(ctx: OutboxContext, payload: dict[str, str]) -> None:
             to=visitor.email,
             subject="You already have a Chautari account",
             text=(
-                f"Namaste {visitor.full_name},\n\n"
+                f"{_greeting(visitor)}\n\n"
                 "Someone tried to sign up with this email address, "
                 "but it already has an account.\n\n"
                 f"Log in: {base}/login\n"
@@ -107,7 +113,7 @@ async def new_device(ctx: OutboxContext, payload: dict[str, str]) -> None:
             to=visitor.email,
             subject="New sign-in to your Chautari account",
             text=(
-                f"Namaste {visitor.full_name},\n\n"
+                f"{_greeting(visitor)}\n\n"
                 "Your account was just signed in to from a new device.\n\n"
                 f"When: {when}\n"
                 f"Browser: {session.user_agent or 'unknown'}\n"
@@ -141,7 +147,7 @@ async def forgot_password(ctx: OutboxContext, payload: dict[str, str]) -> None:
             to=visitor.email,
             subject="Reset your Chautari password",
             text=(
-                f"Namaste {visitor.full_name},\n\n"
+                f"{_greeting(visitor)}\n\n"
                 "Choose a new password for your Chautari account:\n\n"
                 f"{link}\n\n"
                 "The link works once and expires in 30 minutes. "
@@ -160,7 +166,7 @@ async def password_changed(ctx: OutboxContext, payload: dict[str, str]) -> None:
             to=visitor.email,
             subject="Your Chautari password was changed",
             text=(
-                f"Namaste {visitor.full_name},\n\n"
+                f"{_greeting(visitor)}\n\n"
                 "The password of your Chautari account was just changed, "
                 "and your other devices were signed out.\n\n"
                 "If this was you, there is nothing to do. If not, reset it now: "

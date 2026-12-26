@@ -29,8 +29,16 @@ _URL_CREDENTIALS = re.compile(r"(?P<prefix>[a-z][a-z0-9+.-]*://[^:/@\s]+:)[^@\s]
 _BEARER = re.compile(r"(?P<prefix>\bbearer\s+)[a-z0-9._~+/=-]+", re.IGNORECASE)
 _EMAIL = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+", re.IGNORECASE)
 
+# PostgreSQL quotes the row or key that broke a constraint. It ends where SQLAlchemy or
+# the next traceback begins, not at the line break: a value may contain one.
+_DATABASE_DETAIL = re.compile(
+    r"(?P<prefix>\bDETAIL:).*?(?=\n\[SQL|\n+(?:The above|During handling|Traceback)|\Z)",
+    re.DOTALL,
+)
+
 
 def _redact_string(value: str) -> str:
+    value = _DATABASE_DETAIL.sub(rf"\g<prefix> {REDACTED}", value)
     value = _URL_CREDENTIALS.sub(rf"\g<prefix>{REDACTED}", value)
     value = _BEARER.sub(rf"\g<prefix>{REDACTED}", value)
     return _EMAIL.sub(REDACTED, value)
@@ -94,6 +102,10 @@ def configure_logging(*, level: str = "INFO", json: bool = True) -> None:
         wrapper_class=structlog.stdlib.BoundLogger,
         cache_logger_on_first_use=True,
     )
+
+    # When a log line cannot be written, Python prints the original exception to stderr,
+    # past the redaction above. Only development may do that.
+    logging.raiseExceptions = not json
 
     formatter = structlog.stdlib.ProcessorFormatter(
         foreign_pre_chain=shared,

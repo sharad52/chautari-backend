@@ -180,6 +180,14 @@ async def test_delete_password_guesses_are_limited(
     assert (await delete(api, verified_visitor)).status_code == 429
 
 
+async def test_parallel_password_guesses_get_no_extra_tries(
+    api: Api, verified_visitor: VerifiedVisitor
+) -> None:
+    responses = await asyncio.gather(*(delete(api, verified_visitor, "wrong") for _ in range(30)))
+    codes = [response.status_code for response in responses]
+    assert (codes.count(401), codes.count(429)) == (3, 27)
+
+
 async def test_delete_anonymises_and_signs_out_everywhere(
     api: Api, verified_visitor: VerifiedVisitor
 ) -> None:
@@ -229,7 +237,8 @@ async def test_old_email_is_nowhere_after_delete(
         assert len(await api.deliver()) == 1
     assert (await delete(api, verified_visitor)).status_code == 204
     names = await rows(
-        api, "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
+        api,
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()",
     )
     assert {"visitors", "outbox_messages"} <= {n["table_name"] for n in names}
     for name in names:

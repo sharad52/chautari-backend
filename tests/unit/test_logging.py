@@ -1,3 +1,4 @@
+import io
 import json
 import logging
 
@@ -79,3 +80,34 @@ def test_log_lines_are_json_with_request_id_and_no_secrets(
     assert "hunter2hunter2" not in raw
     assert "tok_abc" not in raw
     assert any(line["logger"] == "stdlib" for line in lines)
+
+
+def test_row_details_from_the_database_are_redacted() -> None:
+    raw = (
+        "IntegrityError: violates check constraint\nDETAIL:  Failing row contains (Asha, one\n"
+        "two, +9779800000000).\n[SQL: INSERT INTO visitors]\n"
+        "UniqueViolationError: duplicate\nDETAIL:  Key (phone)=(+9779800000000) already exists.\n\n"
+        "The above exception was the direct cause\n  File service.py"
+    )
+    result = redact(raw)
+    for secret in ("Asha", "two", "+977"):
+        assert secret not in result
+    for kept in ("check constraint", "[SQL: INSERT", "duplicate", "service.py"):
+        assert kept in result
+
+
+def test_a_failing_log_write_does_not_dump_the_raw_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging(json=True)
+    (handler,) = (h for h in logging.getLogger().handlers if type(h) is logging.StreamHandler)
+    broken = io.StringIO()
+    broken.close()
+    handler.setStream(broken)
+    try:
+        int("private value")
+    except ValueError:
+        structlog.get_logger("test").exception("failed")
+    finally:
+        configure_logging(json=True)
+    assert "private value" not in capsys.readouterr().err

@@ -7,6 +7,7 @@ from pydantic import SecretStr
 
 from app.core.security import (
     TokenPrefix,
+    client_network,
     derive_token,
     hash_token,
     ip_prefix,
@@ -73,3 +74,15 @@ def test_secrets_equal_uses_compare_digest(monkeypatch: pytest.MonkeyPatch) -> N
 )
 def test_ip_prefix(ip: str, prefix: str) -> None:
     assert ip_prefix(ip) == prefix
+
+
+@pytest.mark.parametrize(
+    ("ip", "network"),
+    [
+        ("203.0.113.9", "203.0.113.9/32"),
+        ("::ffff:203.0.113.9", "203.0.113.9/32"),
+        ("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"),
+    ],
+)
+def test_client_network(ip: str, network: str) -> None:
+    assert client_network(ip) == network

@@ -57,3 +57,12 @@ def ip_prefix(ip: str) -> str:
         address = address.ipv4_mapped
     bits = 24 if address.version == 4 else 48
     return str(ipaddress.ip_network(f"{address}/{bits}", strict=False))
+
+
+def client_network(ip: str) -> str:
+    """What one customer controls, for per-IP limits: an IPv4 address or an IPv6 /64."""
+    address = ipaddress.ip_address(ip)
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    bits = 32 if address.version == 4 else 64
+    return str(ipaddress.ip_network(f"{address}/{bits}", strict=False))

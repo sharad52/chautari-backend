@@ -4,6 +4,7 @@ Request models forbid unknown fields, so a client cannot slip in `role`,
 `status` or an owner id. Field names are camelCase on the wire.
 """
 
+import unicodedata
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -35,6 +36,23 @@ def _check_email(value: str) -> str:
     return value
 
 
+def _plain_line(minimum: int) -> AfterValidator:
+    """One line of text with at least `minimum` visible characters. Joiners stay allowed:
+    Devanagari names use them."""
+
+    def check(value: str) -> str:
+        categories = [unicodedata.category(char) for char in value]
+        if any(category in {"Cc", "Cs", "Zl", "Zp"} for category in categories):
+            msg = "Line breaks and control characters are not allowed."
+            raise ValueError(msg)
+        if sum(category[0] not in "CZ" for category in categories) < minimum:
+            msg = "Enter some visible text."
+            raise ValueError(msg)
+        return value
+
+    return AfterValidator(check)
+
+
 # Emails are stored lowercase and stripped (VA-02). Passwords are never altered.
 Email = Annotated[
     str,
@@ -45,7 +63,12 @@ Email = Annotated[
 NewPassword = Annotated[str, Field(min_length=12, max_length=128)]
 GivenPassword = Annotated[str, Field(min_length=1, max_length=128)]
 Token = Annotated[str, Field(min_length=32, max_length=512)]
-FullName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
+FullName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=2, max_length=80),
+    _plain_line(2),
+]
+TermsVersion = Annotated[str, Field(max_length=20), _plain_line(1)]
 Phone = Annotated[str, Field(pattern=r"^\+[1-9]\d{6,14}$")]
 Country = Annotated[str, Field(pattern=r"^[A-Z]{2}$")]
 Captcha = Annotated[str | None, Field(default=None, max_length=2048)]
@@ -72,7 +95,7 @@ class SignupIn(RequestModel):
     country: Country
     password: NewPassword
     accept_terms: Literal[True]
-    terms_version: Annotated[str, Field(max_length=20)]
+    terms_version: TermsVersion
     captcha_token: Captcha  # accepted and ignored for now (D4)
 
 

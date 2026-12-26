@@ -3,10 +3,11 @@
 Two kinds:
 
 - `hit`: a fixed-window counter ("20 per IP per 15 minutes").
-- `record_failure` / `check_blocked`: progressive delays after failures ("after
-  the 2nd wrong password, wait 2 s, then 4 s, ...; after the 5th, wait out the
-  window"). Keyed on account and IP together, so an attacker elsewhere cannot
-  lock the owner out.
+- `reserve_attempt`: progressive delays for password checks ("after the 3rd wrong
+  one, wait 2 s, then 4 s; after the 5th, wait out the window"). The attempt is
+  counted before the slow check, so parallel guesses get no extra tries, and
+  `reset` forgets the count once a password was right. Keyed on account and IP
+  together, so an attacker elsewhere cannot lock the owner out.
 
 Each check is one Lua script, so parallel requests cannot slip past a limit.
 Keys hold a hash of the subject, never an email or IP. If Redis is down, visitor
@@ -33,7 +34,9 @@ if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return {n, redis.call('TTL', KEYS[1])}
 """
 
-_FAILURE = """
+_ATTEMPT = """
+local wait = redis.call('PTTL', KEYS[2])
+if wait > 0 then return wait end
 local f = redis.call('INCR', KEYS[1])
 if f == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 local free, max_failures, cap = tonumber(ARGV[2]), tonumber(ARGV[3]), tonumber(ARGV[4])
@@ -44,7 +47,7 @@ elseif f > free then
   block = math.min(math.floor(2 ^ (f - free)), cap)
 end
 if block > 0 then redis.call('SET', KEYS[2], '1', 'EX', block) end
-return f
+return 0
 """
 
 
@@ -87,17 +90,7 @@ class RateLimiter:
         digest = _digest(subject)
         return f"rl:{scope}:f:{digest}", f"rl:{scope}:b:{digest}"
 
-    async def check_blocked(self, scope: str, subject: str) -> None:
-        _, block_key = self._failure_keys(scope, subject)
-        try:
-            pttl = int(await self._redis.pttl(block_key))
-        except (RedisError, OSError) as exc:
-            self._unavailable(exc)
-            return
-        if pttl > 0:
-            raise RateLimitedError(retry_after=max(1, math.ceil(pttl / 1000)))
-
-    async def record_failure(  # noqa: PLR0913  # the progressive-delay policy, all keyword
+    async def reserve_attempt(  # noqa: PLR0913  # the progressive-delay policy, all keyword
         self,
         scope: str,
         subject: str,
@@ -107,13 +100,20 @@ class RateLimiter:
         window_s: int = 900,
         cap_s: int = 300,
     ) -> None:
+        """Count one attempt, or refuse it while a wait is running. Call `reset` after a
+        success; an attempt that is not reset stays counted as a failure."""
         failures_key, block_key = self._failure_keys(scope, subject)
         try:
-            await self._redis.eval(
-                _FAILURE, 2, failures_key, block_key, window_s, free, max_failures, cap_s
+            wait_ms = int(
+                await self._redis.eval(
+                    _ATTEMPT, 2, failures_key, block_key, window_s, free, max_failures, cap_s
+                )
             )
         except (RedisError, OSError) as exc:
             self._unavailable(exc)
+            return
+        if wait_ms > 0:
+            raise RateLimitedError(retry_after=max(1, math.ceil(wait_ms / 1000)))
 
     async def reset(self, scope: str, subject: str) -> None:
         try:

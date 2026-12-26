@@ -78,7 +78,37 @@ async def test_fourth_forgot_password_in_an_hour_is_429(api: Api) -> None:
     assert int(limited.headers["retry-after"]) == limited.json()["retryAfter"] > 0
 
 
+async def test_ipv6_addresses_of_one_customer_share_the_ip_limit(api: Api) -> None:
+    async def ask(n: int, ip: str) -> int:
+        body = {"email": f"v{n}@example.com"}
+        return (await api.client.post(FORGOT, json=body, headers={"X-Client-IP": ip})).status_code
+
+    codes = [await ask(n, f"2001:db8:1:2::{n + 1:x}") for n in range(11)]
+    assert codes == [202] * 10 + [429]
+    assert await ask(20, "2001:db8:1:3::1") == 202  # the neighbour is not affected
+
+
+async def test_emails_asked_from_one_network_are_limited_to_100_per_hour(api: Api) -> None:
+    async def ask(n: int) -> int:
+        headers = {"X-Client-IP": f"198.51.100.{n // 10 + 1}"}
+        body = {"email": f"v{n}@example.com"}
+        return (await api.client.post(FORGOT, json=body, headers=headers)).status_code
+
+    assert [await ask(n) for n in range(100)] == [202] * 100
+    assert await ask(100) == 429
+
+
 # Reset password
+
+
+async def test_new_password_works_at_once_after_too_many_wrong_ones(
+    api: Api, verified_visitor: VerifiedVisitor
+) -> None:
+    for _ in range(4):
+        await login(api, "wrong password here")
+    assert (await login(api, "wrong password here")).status_code == 429
+    assert (await reset(api, await reset_token(api))).status_code == 204
+    assert (await login(api, NEW_PASSWORD)).status_code == 200
 
 
 async def test_reset_changes_the_password_and_ends_every_session(

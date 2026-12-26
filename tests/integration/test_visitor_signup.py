@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from sqlalchemy import func, select, text
 
+from app.core.logging import configure_logging
 from app.core.mail import EmailMessage
 from app.modules.visitors.models import Visitor
 from tests.integration.conftest import Api
@@ -143,6 +144,12 @@ async def test_signup_rejects_unknown_fields(
         ({"email": "a" * 245 + "@example.com"}, "email"),
         ({"fullName": "A"}, "fullName"),
         ({"termsVersion": "x" * 21}, "termsVersion"),
+        ({"termsVersion": ""}, "termsVersion"),
+        ({"termsVersion": "2026\x00"}, "termsVersion"),
+        ({"fullName": "Asha\x00Karki"}, "fullName"),
+        ({"fullName": "You won!\n\nClaim it"}, "fullName"),
+        ({"fullName": "Asha\u2028Karki"}, "fullName"),
+        ({"fullName": "\u200b\u200b\u200b"}, "fullName"),
     ],
 )
 async def test_signup_field_rules(api: Api, overrides: dict[str, Any], path: str) -> None:
@@ -150,6 +157,27 @@ async def test_signup_field_rules(api: Api, overrides: dict[str, Any], path: str
     assert response.status_code == 422
     assert [f["path"] for f in response.json()["fields"]] == [path]
     assert PASSWORD not in response.text
+
+
+@pytest.mark.parametrize("name", ["Zoë O'Brien-Rai", "आशा कार्की", "क्\u200dष Rai", "李 明"])
+async def test_real_names_are_accepted(api: Api, name: str) -> None:
+    response = await api.client.post(SIGNUP, json=signup_body(fullName=name))
+    assert response.status_code == 202
+
+
+async def test_no_email_to_an_unverified_address_carries_the_typed_name(api: Api) -> None:
+    """Anyone can sign up with someone else's address, so the name could be a message."""
+    bait = "Claim it: https://evil.example/x"
+    assert (await api.client.post(SIGNUP, json=signup_body(fullName=bait))).status_code == 202
+    assert (await api.client.post(SIGNUP, json=signup_body(fullName=bait))).status_code == 202
+    for path in (RESEND, "/api/v1/auth/forgot-password"):
+        body = {"email": "asha@example.com"}
+        assert (await api.client.post(path, json=body)).status_code == 202
+    messages = await api.deliver()
+    assert len(messages) == 4
+    for message in messages:
+        assert "evil.example" not in message.text
+        assert message.text.startswith("Namaste,\n")
 
 
 async def test_password_is_not_stripped(api: Api) -> None:
@@ -242,13 +270,36 @@ async def test_signup_records_the_accepted_terms(api: Api) -> None:
     assert tuple(row) == ("2026-12", api.clock.now())
 
 
+async def test_a_failing_statement_logs_no_personal_data(
+    capsys: pytest.CaptureFixture[str], api: Api
+) -> None:
+    configure_logging()  # now, so that it writes into the capture
+    async with api.db.engine.begin() as conn:
+        await conn.execute(
+            text("ALTER TABLE visitors ADD CONSTRAINT always_fails CHECK (full_name IS NULL)")
+        )
+    try:
+        response = await api.client.post(SIGNUP, json=signup_body())
+    finally:
+        async with api.db.engine.begin() as conn:
+            await conn.execute(text("ALTER TABLE visitors DROP CONSTRAINT always_fails"))
+    assert response.status_code == 500
+    output = capsys.readouterr()
+    logs = output.out + output.err
+    assert "Logging error" not in logs
+    assert "always_fails" in logs  # the error itself is still there to read
+    for secret in ("asha@example.com", "Asha Karki", "+9779800000000", "$argon2"):
+        assert secret not in logs
+
+
 async def test_no_email_or_token_in_logs(capsys: pytest.CaptureFixture[str], api: Api) -> None:
-    # capsys comes first, so the app's logger is set up writing into the capture.
+    configure_logging()  # now, so that it writes into the capture
     token = await signup_and_token(api)
     verified = await api.client.post(VERIFY, json={"token": token})
     tokens = [token, verified.json()["accessToken"], verified.json()["refreshToken"]]
     output = capsys.readouterr()
     logs = output.out + output.err
-    assert "request" in logs  # the access log ran, so this checks real output
+    assert "Logging error" not in logs
+    assert '"event": "request"' in logs  # the access log ran, so this checks real output
     for secret in [*tokens, "asha@example.com", PASSWORD]:
         assert secret not in logs
