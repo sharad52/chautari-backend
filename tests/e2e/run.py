@@ -254,7 +254,7 @@ def main() -> int:
             "CSRF_SECRET": secrets.token_urlsafe(40),
             "PAYMENT_CHECKOUT_HOSTS": "checkout.localhost",
             "NEXT_PUBLIC_SITE_URL": site,
-            "MEDIA_URL": settings["S3_PUBLIC_URL"],  # read by a fix in adapt.py
+            "MEDIA_URL": settings["S3_PUBLIC_URL"],
             "NEXT_TELEMETRY_DISABLED": "1",
         }
         run(["npx", "next", "build"], web_env, web, logs / "build.log")

@@ -120,48 +120,9 @@ CHANGES = [
 ]
 
 
-# Faults of the frontend itself, to be fixed there (docs/switch-over.md). Without them the
-# run could not go on. Once the frontend has the fix, the text is gone, the run stops, and
-# the line here can go.
-FAULTS = [
-    # Pages that are built in advance (`revalidate`) must not use a `no-store` request:
-    # `next build` fails with "Dynamic server usage", shown as "Backend 503".
-    (
-        "src/server/api/http/client.ts",
-        "      cache: 'no-store',\n",
-        "      ...(spec.path.startsWith('/public/') ? {} : { cache: 'no-store' as const }),\n",
-    ),
-    # Nor may they read the visitor's request headers: an unknown address answers 200 or 500
-    # ("Page changed from static to dynamic at runtime") where it must answer 404.
-    (
-        "src/server/api/http/client.ts",
-        "spec.ctx ?? (await options.defaultContext?.().catch(() => undefined))",
-        "spec.ctx ?? (spec.path.startsWith('/public/') "
-        "? undefined : await options.defaultContext?.().catch(() => undefined))",
-    ),
-    # Photos come from the bucket, another host: the image optimiser and the page's content
-    # policy must both allow it. Only on localhost does it need the last option.
-    (
-        "next.config.ts",
-        "  images: {\n",
-        "  images: {\n"
-        "    remotePatterns: [new URL(`${process.env.MEDIA_URL}/**`)],\n"
-        "    dangerouslyAllowLocalIP: true,\n",
-    ),
-    (
-        "src/proxy.ts",
-        "[imageSource(env.mapTileUrl)]",
-        "[imageSource(env.mapTileUrl), imageSource(process.env.MEDIA_URL ?? '')]",
-    ),
-    # Lists have pages of 100 at most (decided for the content group).
-    ("src/server/admin/faqs.ts", "      pageSize: 500,\n", "      pageSize: 100,\n"),
-]
-
-
 def adapt(frontend: Path) -> None:
-    changes = FAULTS + [(f"e2e/{name}", old, new) for name, old, new in CHANGES]
-    for name, old, new in changes:
-        path = frontend / name
+    for name, old, new in CHANGES:
+        path = frontend / "e2e" / name
         text = path.read_text(encoding="utf-8")
         if text.count(old) != 1:
             msg = f"{name} changed: not found once: {old[:80]!r}"

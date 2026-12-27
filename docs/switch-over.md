@@ -6,14 +6,15 @@ The frontend talks to its own mock until `API_MODE=http`. This page says what ha
 
 `make e2e` runs the frontend's own 111 browser tests, at two screen sizes, against this backend: a production build with `API_MODE=http`, on throwaway containers. It never writes to the frontend. Extra arguments go to Playwright; `args="--part 1/4"` runs a quarter, which helps on a PC with little memory. It needs the frontend next to this repository (or `FRONTEND_DIR`) with its `node_modules`, and Playwright's browser: `npx playwright install --with-deps chromium`.
 
-`tests/e2e/adapt.py` lists every change made to the copy, with the reason: faults of the frontend (below), and texts that only fit the mock.
+`tests/e2e/adapt.py` lists every change made to the copy, with the reason: mostly texts that only fit the mock.
 
-## Must be fixed in the frontend first
+## Fixed in the frontend
 
-1. **A production build fails.** `src/server/api/http/client.ts` sends every request with `cache: 'no-store'`. Pages that are built in advance (`/packages/[slug]`, `/destinations/[slug]`, `/guides/[slug]`) must not do that: `next build` stops with "Backend 503 server". Leave `cache` out for paths that start with `/public/`.
-2. **Unknown addresses answer 200 or 500 instead of 404.** The same file reads the visitor's request headers for every call, also inside those pages ("Page changed from static to dynamic at runtime"). Do not read them for `/public/` paths.
-3. **No photo loads.** Photos come from the bucket, which is another host. In `next.config.ts` add it to `images.remotePatterns`; in `src/proxy.ts` add it to `imgSources`. For a bucket on localhost, in development only, also `images.dangerouslyAllowLocalIP: true`; never in production. The run passes the address as `MEDIA_URL`; the frontend needs a setting like it.
-4. **The FAQ order page does not load its list.** `src/server/admin/faqs.ts` asks for 500 items; a page has 100 at most.
+On its branch `backend-switch-over`, which has to be merged there first:
+
+1. Public content is read without `no-store` and without the visitor's request headers, so the production build works and unknown addresses answer 404.
+2. Photos load from the bucket: the new setting `MEDIA_URL` allows its address for the image optimiser and the content policy. It is built in, so set it for the build too.
+3. The FAQ order page loads its list in pages of 100.
 
 ## Should be fixed in the frontend
 
@@ -39,7 +40,7 @@ The frontend talks to its own mock until `API_MODE=http`. This page says what ha
 | `CSRF_SECRET` | | its own secret |
 | `NEXT_PUBLIC_SITE_URL` | `FRONTEND_URL` | the public address of the site |
 | `PAYMENT_CHECKOUT_HOSTS` | `PAYMENT_CHECKOUT_HOSTS` | the payment provider's host (`checkout.localhost` in development) |
-| a new one, see point 3 above | `S3_PUBLIC_URL` | the public address of the photos |
+| `MEDIA_URL` | `S3_PUBLIC_URL` | the same public address of the photos |
 | the `MOCK_*` variables, `ALLOW_MOCK_API` | | not set |
 
 The backend's other settings are in `.env.example`; `uv run chautari check-config` lists what is missing without showing a value.
